@@ -23,7 +23,7 @@ All infrastructure manifests should include explicit CPU and memory resource req
 
 - [x] 4.1 Create `infra/k8s/infrastructure/postgres.yaml` (StatefulSet `postgis/postgis:16-3.4` + ClusterIP Service on port 5432; use PVC from 3.1; resource requests `250m`/`512Mi`, limits `1000m`/`2Gi`)
 - [x] 4.2 Create `infra/k8s/infrastructure/redis.yaml` (Deployment `redis:7-alpine` + ClusterIP Service on port 6379; use PVC from 3.2 with AOF `appendonly yes`; resource requests `50m`/`64Mi`, limits `200m`/`256Mi`)
-- [x] 4.3 Create `infra/k8s/infrastructure/minio.yaml` (Deployment `minio/minio:latest` + ClusterIP Service on ports 9000/9001; use PVC from 3.3; resource requests `100m`/`128Mi`, limits `500m`/`512Mi`)
+- [x] 4.3 Create `infra/k8s/infrastructure/minio.yaml` (Deployment `pgsty/minio:latest` + ClusterIP Service on ports 9000/9001; use PVC from 3.3; resource requests `100m`/`128Mi`, limits `500m`/`512Mi`)
 - [x] 4.4 Create `infra/k8s/infrastructure/flower.yaml` (Deployment `mher/flower:2.0` + ClusterIP Service on port 5555; reads `CELERY_BROKER_URL` from ConfigMap; resource requests `25m`/`48Mi`, limits `100m`/`128Mi`)
 
 ## 5. K8s Manifests — DB Migration Job
