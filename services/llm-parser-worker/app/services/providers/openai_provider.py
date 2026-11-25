@@ -40,7 +40,7 @@ class OpenAIClient(LlmProvider):
         user_prompt: str,
         *,
         temperature: float = 0.0,
-        max_tokens: int = 3000,
+        max_tokens: int = 32000,
     ) -> str:
         """Call OpenAI Chat Completions and return assistant content as string.
 
@@ -48,7 +48,9 @@ class OpenAIClient(LlmProvider):
             system_prompt: System-level instructions for the model.
             user_prompt: User prompt containing the scraped data and instructions.
             temperature: Sampling temperature.
-            max_tokens: Maximum tokens in completion response.
+            max_tokens: Maximum tokens in completion response. For reasoning
+                models (e.g. glm-5.4) the reasoning tokens are deducted from
+                this budget, so it must leave room for the JSON body.
 
         Returns:
             The assistant reply as a plain string (expected to be JSON).
@@ -78,10 +80,29 @@ class OpenAIClient(LlmProvider):
         if not choice:
             raise RuntimeError("No choices returned from OpenAI API")
 
+        # A truncated completion is deterministic — retrying the same prompt
+        # cannot produce valid JSON. Surface it distinctly so callers can fail
+        # fast instead of burning more reasoning budget.
+        finish_reason = choice.get("finish_reason")
+        if finish_reason == "length":
+            usage = data.get("usage") or {}
+            details = usage.get("completion_tokens_details") or {}
+            raise RuntimeError(
+                "PROVIDER_TRUNCATED: openai finish_reason=length "
+                f"(completion_tokens={usage.get('completion_tokens')}, "
+                f"reasoning_tokens={details.get('reasoning_tokens')}) — "
+                "raise LLM_MAX_OUTPUT_TOKENS or shrink the prompt"
+            )
+
         # Chat Completions: assistant text is under `choice['message']['content']`.
         message = choice.get("message") or {}
         content = message.get("content")
         if content is None:
             # Fall back to older `text` field for compatibility
             content = choice.get("text", "")
+        if not content.strip():
+            raise RuntimeError(
+                f"PROVIDER_NO_CONTENT: openai finish_reason={finish_reason} "
+                "(model returned empty content)"
+            )
         return content

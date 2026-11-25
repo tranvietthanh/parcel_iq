@@ -80,6 +80,19 @@ class TestProviderConfig:
         s = Settings(LLM_MAX_RPM=1)
         assert s.LLM_MAX_RPM == 1
 
+    def test_llm_max_output_tokens_defaults_high_enough_for_reasoning(self) -> None:
+        """LLM_MAX_OUTPUT_TOKENS must leave room for reasoning + JSON body.
+
+        glm-5.4 spends ~10-12k tokens reasoning before emitting ~3k tokens of
+        JSON, so a 3000-token budget truncates every report.
+        """
+        assert Settings().LLM_MAX_OUTPUT_TOKENS == 32000
+
+        with pytest.raises(ValidationError):
+            Settings(LLM_MAX_OUTPUT_TOKENS=0)
+
+        assert Settings(LLM_MAX_OUTPUT_TOKENS=16000).LLM_MAX_OUTPUT_TOKENS == 16000
+
     def test_production_validator_branches_on_provider(self) -> None:
         """Production validation checks the key matching the configured LLM_PROVIDER."""
         # Development environment skips key checks

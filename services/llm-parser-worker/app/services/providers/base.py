@@ -17,7 +17,7 @@ class LlmProvider(abc.ABC):
         user_prompt: str,
         *,
         temperature: float = 0.0,
-        max_tokens: int = 3000,
+        max_tokens: int = 32000,
     ) -> str:
         """Call LLM provider and return assistant content as string.
 
@@ -25,7 +25,8 @@ class LlmProvider(abc.ABC):
             system_prompt: System-level instructions for the model.
             user_prompt: User prompt containing scraped data and extraction instructions.
             temperature: Sampling temperature.
-            max_tokens: Maximum tokens in completion response.
+            max_tokens: Maximum tokens in completion response. Reasoning models
+                count reasoning tokens against this budget.
 
         Returns:
             The assistant reply as a plain string (expected to be JSON).

@@ -20,6 +20,11 @@ data:
 
   FLOWER_INTERNAL_URL: "http://flower:5555"
 
+  # ── LLM parsing ───────────────────────────────────────────────────────────
+  # Reasoning models (glm-5.4) count reasoning_tokens against this budget and
+  # need ~10-12k of thinking plus ~3k of JSON. Too low truncates the response.
+  LLM_MAX_OUTPUT_TOKENS: "32000"
+
   # ── Internal service URLs ─────────────────────────────────────────────────
   INTERNAL_API_URL: "http://public-api:8080"
   ADMIN_BACKEND_URL: "http://admin-backend:8082"

@@ -294,6 +294,65 @@ def test_parse_with_llm_daily_quota_exhaustion_marks_report_failed():
     assert "DAILY_QUOTA_EXCEEDED" in error_param
 
 
+def test_parse_with_llm_truncation_is_non_retryable():
+    """A truncated provider response must fail immediately rather than retry.
+
+    Retrying is pointless (same prompt, same budget) and costs another full
+    reasoning budget, so the report is marked FAILED on the first attempt.
+    """
+    from app.tasks import parse_with_llm
+
+    mock_db, mock_cursor, mock_parsed_llm = _make_task_mocks()
+    patches = _task_patches(mock_db, mock_parsed_llm)
+    patches[2] = patch(
+        "app.tasks.llm_client.generate_json",
+        side_effect=RuntimeError(
+            "PROVIDER_TRUNCATED: openai finish_reason=length "
+            "(completion_tokens=3000, reasoning_tokens=2943)"
+        ),
+    )
+
+    with ExitStack() as stack:
+        for p in patches:
+            stack.enter_context(p)
+        mock_retry = stack.enter_context(patch.object(parse_with_llm, "retry"))
+
+        with pytest.raises(RuntimeError, match="PROVIDER_TRUNCATED"):
+            parse_with_llm("prop_1", "rep_1", "123 Fake St")
+
+    mock_retry.assert_not_called()
+
+    execute_calls = mock_cursor.execute.call_args_list
+    failed_call = next(
+        (call for call in execute_calls if "status='FAILED'" in call[0][0]),
+        None,
+    )
+    assert failed_call is not None, "Expected an UPDATE setting status='FAILED'"
+    assert "PROVIDER_TRUNCATED" in failed_call[0][1][0]
+
+
+def test_parse_with_llm_passes_configured_output_token_budget():
+    """The configured LLM_MAX_OUTPUT_TOKENS must be forwarded to the provider."""
+    from app.tasks import parse_with_llm
+
+    mock_db, _, mock_parsed_llm = _make_task_mocks()
+    patches = _task_patches(mock_db, mock_parsed_llm)
+
+    with ExitStack() as stack:
+        for p in patches:
+            stack.enter_context(p)
+        stack.enter_context(patch("app.tasks.settings.LLM_MAX_OUTPUT_TOKENS", 32000))
+        mock_generate = stack.enter_context(
+            patch(
+                "app.tasks.llm_client.generate_json",
+                return_value='{"parsed": "ok"}',
+            )
+        )
+        parse_with_llm("prop_1", "rep_1", "123 Fake St")
+
+    assert mock_generate.call_args.kwargs["max_tokens"] == 32000
+
+
 def test_parse_with_llm_rate_limit_exhaustion_marks_report_failed():
     """When rate-limit retries are exhausted (MaxRetriesExceededError), report is marked FAILED."""
     from app.tasks import parse_with_llm

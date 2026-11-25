@@ -144,7 +144,11 @@ def parse_with_llm(
                 f"DAILY_QUOTA_EXCEEDED: {settings.LLM_DAILY_QUOTA} requests already used today"
             )
         wait_for_token()
-        raw_json_str = llm_client.generate_json(SYSTEM_PROMPT, user_prompt)
+        raw_json_str = llm_client.generate_json(
+            SYSTEM_PROMPT,
+            user_prompt,
+            max_tokens=settings.LLM_MAX_OUTPUT_TOKENS,
+        )
         record_llm_request()
         cleaned_json_str = _extract_json_payload(raw_json_str)
 
@@ -250,6 +254,25 @@ def parse_with_llm(
                     err_msg,
                 )
                 raise
+
+        if "PROVIDER_TRUNCATED" in err_msg or "PROVIDER_NO_CONTENT" in err_msg:
+            # Deterministic provider failures: the same prompt and the same
+            # token budget will fail identically, so retrying only burns
+            # another full reasoning budget. Fail fast and surface the reason.
+            with db.cursor() as cur:
+                cur.execute(
+                    """UPDATE property_reports
+                       SET status='FAILED', error_message=%s, updated_at=NOW()
+                       WHERE id=%s""",
+                    (err_msg[:1000], property_report_id),
+                )
+                db.commit()
+            logger.error(
+                "[LLM] FAILED (non-retryable) %s — %s",
+                address_string,
+                err_msg,
+            )
+            raise
 
         if "DAILY_QUOTA_EXCEEDED" in err_msg:
             logger.warning("[LLM] Daily quota reached. Retrying %s later.", address_string)

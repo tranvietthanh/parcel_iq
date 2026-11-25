@@ -22,6 +22,12 @@ class Settings(BaseSettings):
     LLM_MAX_RPM: int = Field(default=60, ge=1)
     LLM_DAILY_QUOTA: int = Field(default=100000, ge=1)
 
+    # Maximum completion tokens requested from the provider. Reasoning models
+    # (e.g. glm-5.4) count their reasoning_tokens against this budget: a full
+    # report needs ~10-12k tokens of thinking plus ~3k tokens of JSON, so a
+    # low value truncates the response mid-object and fails validation.
+    LLM_MAX_OUTPUT_TOKENS: int = Field(default=32000, ge=1)
+
     # ── OpenAI (standard) ───────────────────────────────────────────────
     # Use the official OpenAI REST API with a single set of env vars.
     OPENAI_BASE_URL: str = "https://api.openai.com/v1"
