@@ -1,0 +1,55 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: llm-parser-beat
+  namespace: ozpropertyreport
+spec:
+  # Beat must never run more than one replica or scheduled tasks fire twice.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: llm-parser-beat
+  template:
+    metadata:
+      labels:
+        app: llm-parser-beat
+    spec:
+      imagePullSecrets:
+        - name: regcred
+      containers:
+        - name: llm-parser-beat
+          image: ${REGISTRY}/ozpr-llm-parser-worker:${IMAGE_TAG}
+          imagePullPolicy: Always
+          # Same image as the worker; only the entrypoint differs. The worker
+          # image runs `celery worker` with no beat, so without this deployment
+          # the beat_schedule (check_dlq every 15m, monthly state refresh)
+          # never fires.
+          command:
+            - celery
+            - -A
+            - app.celery_app
+            - beat
+            - --loglevel
+            - info
+            - --schedule
+            - /tmp/celerybeat-schedule
+          envFrom:
+            - secretRef:
+                name: ozpr-secrets
+            - configMapRef:
+                name: ozpr-config
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: ozpr-secrets
+                  key: DATABASE_URL_SYNC
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "64Mi"
+            limits:
+              cpu: "200m"
+              memory: "256Mi"

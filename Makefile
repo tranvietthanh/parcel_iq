@@ -337,6 +337,7 @@ deploy: ## Push images and deploy to remote K3s (usage: make deploy tag=<tag> [R
 	IMAGE_TAG=$(tag) REGISTRY=$(REGISTRY) envsubst '$$IMAGE_TAG $$REGISTRY' < infra/k8s/apps/admin-web.yaml | kubectl apply -f -
 	IMAGE_TAG=$(tag) REGISTRY=$(REGISTRY) envsubst '$$IMAGE_TAG $$REGISTRY' < infra/k8s/apps/scraper-worker.yaml | kubectl apply -f -
 	IMAGE_TAG=$(tag) REGISTRY=$(REGISTRY) envsubst '$$IMAGE_TAG $$REGISTRY' < infra/k8s/apps/llm-parser-worker.yaml | kubectl apply -f -
+	IMAGE_TAG=$(tag) REGISTRY=$(REGISTRY) envsubst '$$IMAGE_TAG $$REGISTRY' < infra/k8s/apps/llm-parser-beat.yaml | kubectl apply -f -
 	@echo ""
 	@echo "→ Applying ingress and network policies..."
 	kubectl apply -f infra/k8s/ingress/
