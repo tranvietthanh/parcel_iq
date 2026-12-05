@@ -79,3 +79,14 @@ Final suites on the pushed revision: llm-parser 167, scraper 105 (+5 relevant
 integration: connection bounds, report timings), public-api 56, admin-backend
 43. The 029 migration was verified locally (upgrade → downgrade → upgrade).
 Deploy note: apply migration 029 before rolling the new images.
+
+## Deployment (2026-12-05)
+
+Deployed `3dc4747` to the K3s cluster as tag `1.1.8` via the standard
+`make build-docker` + `make deploy` path (7 images, `ghcr.io/tranvietthanh`).
+Migration `029` ran as `job/db-migrate` and completed; `alembic_version=029`
+and all five timing columns are present. All deployments rolled out and pods
+are Running on `1.1.8`; `/api/health` returns `{"status":"ok","db":"connected"}`.
+New config is live (`LLM_JSON_MODE=false`, `LLM_PROVIDER_MAX_ATTEMPTS=2`,
+`SCRAPER_HOST_RPM={"default":20}`, `ENABLE_NBN_ADAPTER=false`) and the beat
+scheduler is firing `check_dlq`. No error-pattern lines in the service logs.
