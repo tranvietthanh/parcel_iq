@@ -68,3 +68,14 @@ Staging: all new files are untracked, so the commit must be `git add -A` (not
 Pre-existing, unrelated: two tests in `tests/integration/test_adapter_tasks.py`
 fail identically on `HEAD` and on this tree because the first test write-through
 caches VicPlan data in the local Postgres and the error-path test then reads it.
+
+## Ship (2026-12-05)
+
+Pushed directly to `main` as `3dc4747` (`f359005..3dc4747`), no force. The two
+earlier local commits (`8bd7044` celery beat, `22d4c60` LLM truncation fix)
+rode along. Working tree clean and level with `origin/main`.
+
+Final suites on the pushed revision: llm-parser 167, scraper 105 (+5 relevant
+integration: connection bounds, report timings), public-api 56, admin-backend
+43. The 029 migration was verified locally (upgrade → downgrade → upgrade).
+Deploy note: apply migration 029 before rolling the new images.
