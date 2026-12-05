@@ -91,7 +91,7 @@ from app.services.abs_census_db import (
     get_regional_data_from_db,
     store_regional_data_to_db,
 )
-from app.services.db import get_db_connection
+from app.services.db import acquire_db_connection, release_db_connection
 
 logger = logging.getLogger(__name__)
 
@@ -167,9 +167,14 @@ class AbsCensusAdapter(BaseAdapter):
             )
             return {"demographics": None}
 
+        # Prefer the task connection so this adapter never opens a second one.
+        # Only a connection we acquired ourselves is released here.
+        db = job.get("_db")
+        owns_db = db is None
         try:
             force_refresh = job.get("mode") == "FORCE_ALL" or job.get("force") is True
-            db = get_db_connection()
+            if owns_db:
+                db = acquire_db_connection()
 
             if not force_refresh:
                 cached = get_regional_data_from_db(db, lga_code)
@@ -178,7 +183,6 @@ class AbsCensusAdapter(BaseAdapter):
 
                     if _has_usable_cached_demographics(enriched):
                         logger.debug("Cache hit for LGA %s", lga_code)
-                        db.close()
 
                         return {
                             "demographics": {
@@ -211,7 +215,6 @@ class AbsCensusAdapter(BaseAdapter):
                 region_type=REGION_TYPE_LGA,
                 raw_data={"regional": raw, "enriched_demographics": demographics},
             )
-            db.close()
 
             return {
                 "demographics": {
@@ -231,6 +234,11 @@ class AbsCensusAdapter(BaseAdapter):
         except Exception:
             logger.exception("ABS Regional adapter failed for LGA %s", lga_code)
             return {"demographics": None}
+        finally:
+            # The exception path used to leak this connection. Only release a
+            # connection this adapter opened; the task owns the shared one.
+            if owns_db and db is not None:
+                release_db_connection(db)
 
     # ── URL construction ─────────────────────────────────────────────────────
 

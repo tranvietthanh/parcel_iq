@@ -21,9 +21,26 @@ data:
   FLOWER_INTERNAL_URL: "http://flower:5555"
 
   # ── LLM parsing ───────────────────────────────────────────────────────────
-  # Reasoning models (glm-5.4) count reasoning_tokens against this budget and
-  # need ~10-12k of thinking plus ~3k of JSON. Too low truncates the response.
+  # Budget is derived from the Phase 1 completion-token p99:
+  #   ceil(1.5 × p99), floor 8,000
+  # See docs/runbooks/pipeline-baseline.md §4. The value below is the deployed
+  # ceiling until that baseline is recorded.
   LLM_MAX_OUTPUT_TOKENS: "32000"
+  # JSON mode ships off until the provider endpoint is verified. Run
+  # services/llm-parser-worker/scripts/verify_provider_capabilities.py first.
+  LLM_JSON_MODE: "false"
+  # In-process retries for 429/5xx before falling back to a Celery retry.
+  LLM_PROVIDER_MAX_ATTEMPTS: "2"
+
+  # ── Scraper ───────────────────────────────────────────────────────────────
+  # Legacy single-bucket ceiling, used as the fallback for unlisted hosts.
+  SCRAPER_MAX_RPM: "20"
+  # Per-host ceilings. Every host stays at 20 RPM: de-serialising hosts is the
+  # throughput win, and raising a single host is a compliance decision owned by
+  # docs/07-legal-compliance.md.
+  SCRAPER_HOST_RPM: '{"default": 20}'
+  # NBN Co's places API is decommissioned as a data source.
+  ENABLE_NBN_ADAPTER: "false"
 
   # ── Internal service URLs ─────────────────────────────────────────────────
   INTERNAL_API_URL: "http://public-api:8080"

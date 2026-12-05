@@ -13,12 +13,18 @@ from typing import TYPE_CHECKING
 
 from app.adapters.base import BaseAdapter
 from app.services.proxy import get_proxy_config
+from app.services.scraper_rate_limiter import wait_for_token
 from app.utils.robots import is_scraping_allowed
 
 if TYPE_CHECKING:
     from playwright.sync_api import Page
 
 logger = logging.getLogger(__name__)
+
+# Bucket name used for all browser-driven council navigation. Browser traffic
+# is throttled against the same per-host limiter as HTTP adapters; the bucket
+# is shared by every council portal because the target sites are all "council".
+COUNCIL_RATE_HOST = "council"
 
 _FULL_CHROME_UA = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -84,6 +90,21 @@ class BaseBrowserAdapter(BaseAdapter):
         """Override in subclasses to implement portal-specific scraping."""
         raise NotImplementedError
 
+    def _throttle(self) -> None:
+        """Wait for a council rate-limit token before a navigation or form submit.
+
+        Never raises: a Redis outage must not take council scraping down with it.
+        """
+        try:
+            wait_for_token(COUNCIL_RATE_HOST)
+        except Exception:
+            logger.exception("Council rate limiter failed — proceeding without throttle")
+
+    def _goto(self, page: "Page", url: str, **kwargs) -> None:
+        """Throttled ``page.goto`` used by every council subclass."""
+        self._throttle()
+        page.goto(url, **kwargs)
+
     def _extract_pdf(
         self, url: str, property_id: str, page: "Page"
     ) -> str | None:
@@ -93,6 +114,8 @@ class BaseBrowserAdapter(BaseAdapter):
             from app.services.minio_client import store_raw_pdf
             from app.utils.pdf_extract import extract_text_from_pdf_bytes
 
+            # A PDF fetch is an outbound request and is throttled like one.
+            self._throttle()
             pdf_bytes: bytes = page.context.request.get(url).body()
             if not pdf_bytes:
                 logger.warning("Empty PDF response from %s", url)

@@ -49,18 +49,23 @@ def scrape_property(
     """
     from app.adapters.runner import merge_adapter_results, run_adapters_parallel
     from app.services.db import (
+        acquire_db_connection,
         get_council_config,
-        get_db_connection,
+        get_report_scrape_state,
         mark_report_failed,
         mark_report_processing,
+        release_db_connection,
         save_scrape_results,
     )
+    from app.services.dispatch_lock import release_dispatch_lock
     from app.services.minio_client import store_raw_scrape
     from app.utils.pii import strip_pii_from_scraped_data
 
+    task_id = str(self.request.id) if self.request.id else None
+
     db = None
     try:
-        db = get_db_connection()
+        db = acquire_db_connection()
 
         # If callers didn't provide location / address fields, load them
         # from the properties table so adapters (e.g. NBN, planning) can run.
@@ -94,6 +99,35 @@ def scrape_property(
                 latitude = latitude if latitude is not None else (float(lat_val) if lat_val is not None else None)
                 longitude = longitude if longitude is not None else (float(lng_val) if lng_val is not None else None)
 
+        # On a retry, reuse an already-stored scrape instead of hitting every
+        # adapter again. A retry usually means the LLM dispatch or a later step
+        # failed after the scrape succeeded.
+        if self.request.retries > 0:
+            existing_report_id, has_raw = get_report_scrape_state(db, property_id)
+            if has_raw and existing_report_id:
+                logger.info(
+                    "Retry for property %s reuses stored scrape (report %s); "
+                    "dispatching LLM parse without re-scraping",
+                    property_id,
+                    existing_report_id,
+                )
+                celery_app.send_task(
+                    "app.tasks.parse_with_llm",
+                    kwargs={
+                        "property_id": property_id,
+                        "property_report_id": existing_report_id,
+                        "address_string": address_string,
+                    },
+                    queue="llm_processing_queue",
+                )
+                release_dispatch_lock(property_id, task_id)
+                return {
+                    "property_id": property_id,
+                    "report_id": existing_report_id,
+                    "status": "PROCESSING",
+                    "reused_scrape": True,
+                }
+
         # 1. Update report status to PROCESSING
         report_id = mark_report_processing(db, property_id)
         logger.info(
@@ -119,6 +153,10 @@ def scrape_property(
         # Propagate admin mode (e.g. FORCE_ALL) so adapters can bypass caches
         # when requested.
         job["mode"] = kwargs.get("mode")
+        # Do NOT hand the task connection to the adapters: run_adapters_parallel
+        # runs them in threads, and a psycopg2 connection/transaction is not
+        # thread-safe. Adapters that need the database (ABS census, NBN) acquire
+        # their own pooled connection for the duration of their own work.
 
         # 4. Run adapters in parallel
         partials = run_adapters_parallel(job, council_config, state)
@@ -163,6 +201,10 @@ def scrape_property(
             queue="llm_processing_queue",
         )
 
+        # The scrape is complete once the parse is queued; a new user request
+        # may now start a fresh cycle.
+        release_dispatch_lock(property_id, task_id)
+
         return {
             "property_id": property_id,
             "report_id": report_id,
@@ -173,13 +215,19 @@ def scrape_property(
         logger.exception(
             "Scrape failed for property %s: %s", property_id, exc
         )
+        is_final_attempt = self.request.retries >= self.max_retries
         if db:
             try:
                 db.rollback()
-                if self.request.retries >= self.max_retries:
+                if is_final_attempt:
                     mark_report_failed(db, property_id, str(exc))
             except Exception:
                 logger.exception("Failed to mark report as FAILED")
+
+        if is_final_attempt:
+            # Only a final failure ends this run. A retry keeps the lock so a
+            # concurrent user request cannot start a duplicate scrape.
+            release_dispatch_lock(property_id, task_id)
 
         raise self.retry(
             exc=exc,
@@ -188,6 +236,6 @@ def scrape_property(
     finally:
         if db:
             try:
-                db.close()
+                release_db_connection(db)
             except Exception:
                 pass

@@ -1,0 +1,17 @@
+{
+  "zoning_code": null,
+  "zoning_label": null,
+  "lga_name": "Unknown",
+  "epi_name": null,
+  "epi_type": null,
+  "heritage_area": null,
+  "overlay_codes": [],
+  "overlays": [],
+  "flood_risk": null,
+  "bushfire_risk": null,
+  "nbn": {},
+  "demographics": {},
+  "nearby_schools": {},
+  "council_planning_applications_text": null,
+  "council_meeting_minutes_text": null
+}

@@ -77,6 +77,7 @@ class TestComputeConfidence:
             "connectivity",
             "demographics",
             "infrastructure",
+            "education",
             "overall_avg",
         }
         assert required_keys.issubset(set(result.scores.keys()))
@@ -91,3 +92,25 @@ class TestComputeConfidence:
         result = compute_confidence(output)
 
         assert result.scores["infrastructure"] == 0.0
+
+    def test_empty_infrastructure_is_excluded_from_the_average(self) -> None:
+        """A section with no source must not drag a well-sourced report down.
+
+        The deterministic assembler always emits ``infrastructure = []`` because
+        no transport/health source is connected. If that empty list were averaged
+        as 0.0, every assembled report would fall from HIGH to MEDIUM.
+        """
+        import copy
+
+        with_infrastructure = self._make_output(copy.deepcopy(VALID_LLM_OUTPUT))
+
+        data = copy.deepcopy(VALID_LLM_OUTPUT)
+        data["infrastructure"] = []
+        without_infrastructure = self._make_output(data)
+
+        high = compute_confidence(with_infrastructure)
+        empty = compute_confidence(without_infrastructure)
+
+        assert high.overall == "HIGH"
+        assert empty.overall == "HIGH"
+        assert empty.scores["infrastructure"] == 0.0

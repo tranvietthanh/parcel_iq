@@ -30,6 +30,7 @@ def mock_rate_limiter_and_quota():
         patch("app.tasks.is_daily_quota_exhausted", return_value=False),
         patch("app.tasks.wait_for_token", return_value=None),
         patch("app.tasks.record_llm_request", return_value=None),
+        patch("app.tasks.release_db_connection", return_value=None),
     ):
         yield
 
@@ -37,7 +38,7 @@ def mock_rate_limiter_and_quota():
 class TestParseWithLlmTask:
     """Test the full parse_with_llm task pipeline with mocked externals."""
 
-    @patch("app.tasks.get_db_connection")
+    @patch("app.tasks.acquire_db_connection")
     @patch("app.tasks.llm_client")
     def test_happy_path_ready(self, mock_llm: MagicMock, mock_db_conn: MagicMock) -> None:
         """Valid LLM output with high confidence → status READY."""
@@ -73,7 +74,7 @@ class TestParseWithLlmTask:
             p == "READY" for p in last_update_params if isinstance(p, str)
         )
 
-    @patch("app.tasks.get_db_connection")
+    @patch("app.tasks.acquire_db_connection")
     @patch("app.tasks.llm_client")
     def test_low_confidence_still_publishes_ready(
         self, mock_llm: MagicMock, mock_db_conn: MagicMock
@@ -103,7 +104,7 @@ class TestParseWithLlmTask:
             p == "READY" for p in last_update_params if isinstance(p, str)
         )
 
-    @patch("app.tasks.get_db_connection")
+    @patch("app.tasks.acquire_db_connection")
     @patch("app.tasks.llm_client")
     def test_invalid_llm_json_causes_retry(
         self, mock_llm: MagicMock, mock_db_conn: MagicMock
@@ -128,7 +129,7 @@ class TestParseWithLlmTask:
                 address_string=SAMPLE_ADDRESS,
             )
 
-    @patch("app.tasks.get_db_connection")
+    @patch("app.tasks.acquire_db_connection")
     @patch("app.tasks.llm_client")
     def test_rate_limit_triggers_retry(
         self, mock_llm: MagicMock, mock_db_conn: MagicMock
@@ -154,7 +155,7 @@ class TestParseWithLlmTask:
                 address_string=SAMPLE_ADDRESS,
             )
 
-    @patch("app.tasks.get_db_connection")
+    @patch("app.tasks.acquire_db_connection")
     @patch("app.tasks.llm_client")
     def test_no_report_found_raises(self, mock_llm: MagicMock, mock_db_conn: MagicMock) -> None:
         """Missing report row → ValueError."""
@@ -174,7 +175,7 @@ class TestParseWithLlmTask:
                 address_string=SAMPLE_ADDRESS,
             )
 
-    @patch("app.tasks.get_db_connection")
+    @patch("app.tasks.acquire_db_connection")
     @patch("app.tasks.llm_client")
     def test_stores_model_version(self, mock_llm: MagicMock, mock_db_conn: MagicMock) -> None:
         """The llm_model_version column should be set from active provider."""
@@ -199,7 +200,7 @@ class TestParseWithLlmTask:
         last_update_params = _report_update_params(mock_cursor)
         assert mock_llm.model_name in last_update_params
 
-    @patch("app.tasks.get_db_connection")
+    @patch("app.tasks.acquire_db_connection")
     @patch("app.tasks.llm_client")
     def test_upserts_parsed_insights_as_json(
         self, mock_llm: MagicMock, mock_db_conn: MagicMock
@@ -228,7 +229,7 @@ class TestParseWithLlmTask:
         assert "zoning_and_planning" in parsed
         assert "risk_factors" in parsed
 
-    @patch("app.tasks.get_db_connection")
+    @patch("app.tasks.acquire_db_connection")
     @patch("app.tasks.llm_client")
     def test_accepts_markdown_fenced_json(
         self, mock_llm: MagicMock, mock_db_conn: MagicMock
@@ -261,7 +262,7 @@ class TestParseWithLlmTask:
 class TestCheckDlqTask:
     """Test the scheduled DLQ checker task."""
 
-    @patch("app.tasks.get_db_connection")
+    @patch("app.tasks.acquire_db_connection")
     def test_no_stuck_reports(self, mock_db_conn: MagicMock) -> None:
         """When no stuck reports exist, should return retried=0."""
         from app.tasks import check_dlq
@@ -279,7 +280,7 @@ class TestCheckDlqTask:
         assert result["failed"] == 0
 
     @patch("app.tasks.parse_with_llm")
-    @patch("app.tasks.get_db_connection")
+    @patch("app.tasks.acquire_db_connection")
     def test_retries_stuck_reports(
         self, mock_db_conn: MagicMock, mock_parse_task: MagicMock
     ) -> None:
@@ -310,7 +311,7 @@ class TestTriggerStateRefreshTask:
     """Test the monthly state refresh task."""
 
     @patch("app.tasks.celery_app")
-    @patch("app.tasks.get_db_connection")
+    @patch("app.tasks.acquire_db_connection")
     def test_dispatches_scrape_tasks(self, mock_db_conn: MagicMock, mock_celery: MagicMock) -> None:
         """Should query properties and dispatch scrape tasks."""
         from app.tasks import trigger_state_refresh

@@ -27,7 +27,8 @@ class AnthropicClient(LlmProvider):
         user_prompt: str,
         *,
         temperature: float = 0.0,
-        max_tokens: int = 8192,
+        max_tokens: int = 8000,
+        response_format: dict | None = None,
     ) -> str:
         """Call Anthropic Messages API and return assistant content as string.
 
@@ -35,7 +36,10 @@ class AnthropicClient(LlmProvider):
             system_prompt: System-level instructions for the model.
             user_prompt: User prompt containing scraped data and extraction instructions.
             temperature: Sampling temperature.
-            max_tokens: Maximum tokens in completion response (default 8192).
+            max_tokens: Maximum tokens in completion response.
+            response_format: Accepted for interface parity and ignored — the
+                Messages API has no ``response_format`` equivalent; JSON is
+                enforced by the prompt and Pydantic validation.
 
         Returns:
             The assistant reply as a plain string (expected to be JSON).

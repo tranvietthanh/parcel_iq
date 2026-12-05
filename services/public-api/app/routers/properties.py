@@ -36,6 +36,7 @@ from app.schemas.property import (
     PropertyDetail,
 )
 from app.schemas.user import UserRow
+from app.services.dispatch_lock import acquire_dispatch_lock, release_dispatch_lock
 
 router = APIRouter(tags=["properties"])
 
@@ -438,43 +439,84 @@ async def request_property_scrape(
     if not current_user:
         anon_id = await get_or_create_anon_id(request, response)
 
-    # Upsert property report to QUEUING
-    report_id = await db.fetchval(
-        """
-        INSERT INTO property_reports (property_id, status, requested_by_user_id, anon_requester_id)
-        VALUES ($1, 'QUEUING', $2, $3)
-        ON CONFLICT (property_id) DO UPDATE
-        SET status = 'QUEUING',
-            requested_by_user_id = EXCLUDED.requested_by_user_id,
-            anon_requester_id = EXCLUDED.anon_requester_id,
-            raw_scraped_data = NULL,
-            llm_parsed_insights = NULL,
-            confidence_scores = NULL,
-            overall_confidence = NULL,
-            error_message = NULL,
-            updated_at = NOW()
-        RETURNING id
-        """,
-        property_id,
-        user_id,
-        anon_id,
-    )
-
-    # Dispatch Celery task
-    task_result = celery_app.send_task(
-        "scraper_worker.tasks.scrape_property",
-        kwargs={
+    # Acquire the per-property dispatch lock *before* the upsert below. The
+    # upsert clears `raw_scraped_data`; if the lock came later, two concurrent
+    # requests could both pass the terminal-status guard, both wipe the stored
+    # scrape, and only then race for one dispatch.
+    task_id = str(uuid.uuid4())
+    if not await acquire_dispatch_lock(str(property_id), task_id):
+        current = await db.fetchrow(
+            """
+            SELECT id, status
+            FROM property_reports
+            WHERE property_id = $1
+            ORDER BY created_at DESC
+            LIMIT 1
+            """,
+            property_id,
+        )
+        return {
+            "status": "processing",
+            "report_status": current["status"] if current else "QUEUING",
+            "report_id": str(current["id"]) if current else None,
             "property_id": str(property_id),
-            "gnaf_pid": row.get("gnaf_pid"),
-            "address_string": row.get("address_string"),
-            "latitude": float(row["latitude"]) if row.get("latitude") is not None else None,
-            "longitude": float(row["longitude"]) if row.get("longitude") is not None else None,
-            "lga_name": lga_name,
-            "state": row.get("state"),
-            "priority": 5 if current_user else 7,  # Higher priority for authenticated users
-        },
-        queue="data_acquisition_queue",
-    )
+            "message": "Property data is currently being processed.",
+        }
+
+    try:
+        # Upsert property report to QUEUING
+        # Every timing column except `queued_at` is cleared: a re-request starts
+        # a new cycle, so leaving a previous run's `scrape_finished_at` behind
+        # would make the baseline query compute a negative stage duration.
+        report_id = await db.fetchval(
+            """
+            INSERT INTO property_reports (
+                property_id, status, requested_by_user_id, anon_requester_id, queued_at
+            )
+            VALUES ($1, 'QUEUING', $2, $3, NOW())
+            ON CONFLICT (property_id) DO UPDATE
+            SET status = 'QUEUING',
+                requested_by_user_id = EXCLUDED.requested_by_user_id,
+                anon_requester_id = EXCLUDED.anon_requester_id,
+                raw_scraped_data = NULL,
+                llm_parsed_insights = NULL,
+                confidence_scores = NULL,
+                overall_confidence = NULL,
+                error_message = NULL,
+                queued_at = NOW(),
+                scrape_started_at = NULL,
+                scrape_finished_at = NULL,
+                llm_started_at = NULL,
+                llm_finished_at = NULL,
+                updated_at = NOW()
+            RETURNING id
+            """,
+            property_id,
+            user_id,
+            anon_id,
+        )
+
+        # Dispatch Celery task. The pre-generated `task_id` is also the lock
+        # value, so the worker can release exactly this run's lock.
+        task_result = celery_app.send_task(
+            "scraper_worker.tasks.scrape_property",
+            kwargs={
+                "property_id": str(property_id),
+                "gnaf_pid": row.get("gnaf_pid"),
+                "address_string": row.get("address_string"),
+                "latitude": float(row["latitude"]) if row.get("latitude") is not None else None,
+                "longitude": float(row["longitude"]) if row.get("longitude") is not None else None,
+                "lga_name": lga_name,
+                "state": row.get("state"),
+                "priority": 5 if current_user else 7,  # Higher priority for authenticated users
+            },
+            queue="data_acquisition_queue",
+            task_id=task_id,
+        )
+    except Exception:
+        # A broker/DB failure must not leave the property locked for 15 minutes.
+        await release_dispatch_lock(str(property_id), task_id)
+        raise
 
     return {
         "status": "queued",

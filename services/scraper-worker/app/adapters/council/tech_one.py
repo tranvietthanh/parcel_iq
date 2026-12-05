@@ -34,7 +34,7 @@ class TechOneCouncilAdapter(BaseBrowserAdapter):
         results_selector = self.config.get("results_selector", ".application-list")
 
         # Use "domcontentloaded" — more reliable than "networkidle" on SPAs
-        page.goto(self.base_url, wait_until="domcontentloaded", timeout=30_000)
+        self._goto(page, self.base_url, wait_until="domcontentloaded", timeout=30_000)
 
         # Wait for the search input to be ready before interacting
         page.wait_for_selector(search_selector, state="visible", timeout=10_000)
@@ -43,6 +43,7 @@ class TechOneCouncilAdapter(BaseBrowserAdapter):
         page.wait_for_timeout(_CRAWL_DELAY_MS)
 
         page.fill(search_selector, job["address_string"])
+        self._throttle()
         page.keyboard.press("Enter")
 
         # Wait for results — raise clearly if they never appear

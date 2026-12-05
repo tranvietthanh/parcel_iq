@@ -13,9 +13,13 @@ from datetime import UTC, datetime
 
 from app.adapters.base import BaseAdapter
 from app.services.proxy import get_proxy_config
+from app.services.scraper_rate_limiter import wait_for_token
 from app.utils.robots import is_scraping_allowed
 
 logger = logging.getLogger(__name__)
+
+# Shared bucket for all browser-driven council navigation.
+COUNCIL_RATE_HOST = "council"
 
 
 class GenericHtmlCouncilAdapter(BaseAdapter):
@@ -62,6 +66,14 @@ class GenericHtmlCouncilAdapter(BaseAdapter):
             page = context.new_page()
 
             try:
+                # Throttle both the page load and the search submit: each is an
+                # outbound request to the council portal.
+                try:
+                    wait_for_token(COUNCIL_RATE_HOST)
+                except Exception:
+                    logger.exception(
+                        "Council rate limiter failed — proceeding without throttle"
+                    )
                 page.goto(self.base_url, wait_until="networkidle", timeout=30_000)
                 time.sleep(3)
 
@@ -70,6 +82,12 @@ class GenericHtmlCouncilAdapter(BaseAdapter):
                     "search_input_selector", "input[type=search]"
                 )
                 page.fill(search_selector, job["address_string"])
+                try:
+                    wait_for_token(COUNCIL_RATE_HOST)
+                except Exception:
+                    logger.exception(
+                        "Council rate limiter failed — proceeding without throttle"
+                    )
                 page.keyboard.press("Enter")
 
                 results_selector = self.config.get(

@@ -1,0 +1,70 @@
+{
+  "zoning_code": "GRZ1",
+  "zoning_label": "General Residential Zone - Schedule 1",
+  "lga_name": "Boroondara",
+  "epi_name": null,
+  "epi_type": null,
+  "heritage_area": true,
+  "overlay_codes": ["SBO2", "HO123"],
+  "overlays": [
+    {
+      "code": "SBO2",
+      "severity": 4,
+      "family": "flood",
+      "summary": "Special Building Overlay - Schedule 2"
+    },
+    {
+      "code": "HO123",
+      "severity": 7,
+      "family": "heritage",
+      "summary": "Heritage Overlay - Schedule 123"
+    }
+  ],
+  "flood_risk": "LOW",
+  "bushfire_risk": "NONE",
+  "nbn": {
+    "tech_type": "FTTP",
+    "service_status": "available",
+    "tech_change_status": null,
+    "target_eligibility_quarter": null
+  },
+  "demographics": {
+    "lga_name": "Boroondara",
+    "latest_year": 2023,
+    "source": "ABS Data by Region",
+    "latest": {
+      "total_population": 171000,
+      "population_density_per_sqkm": 2600.5,
+      "median_age_persons_years": 36.2,
+      "established_house_median_price_aud": 1650000,
+      "median_household_weekly_income_aud": 2100,
+      "owner_occupier_percent": 62.1
+    }
+  },
+  "nearby_schools": {
+    "schools_by_type": {
+      "Primary": [
+        {
+          "name": "Hawthorn Primary School",
+          "distance_km": 0.6,
+          "in_catchment": true,
+          "enrolments": 420,
+          "sector": "Government"
+        }
+      ],
+      "Secondary": [
+        {
+          "name": "Boroondara Park Secondary College",
+          "distance_km": 1.4,
+          "in_catchment": false,
+          "enrolments": 980,
+          "sector": "Government"
+        }
+      ]
+    },
+    "total_count": 2,
+    "search_radius_km": 3
+  },
+  "council_planning_applications_text": "DA-2024-0456: Two-lot subdivision at 12 Example St. Status: Approved.",
+  "council_meeting_minutes_text": "Item 8.3: Council noted the heritage review for the Glenferrie precinct."
+}

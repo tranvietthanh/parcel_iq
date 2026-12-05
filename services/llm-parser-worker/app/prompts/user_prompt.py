@@ -453,12 +453,59 @@ def _compute_trend_hints(time_series: dict) -> str:
     return "\n".join(lines)
 
 
-def build_user_prompt(address: str, raw_data: dict) -> str:
+def _build_deterministic_block(deterministic) -> str:
+    """Render the authoritative deterministic sections for the council prompt.
+
+    The model is asked to copy these values verbatim. The merge layer enforces
+    that regardless, but stating it in the prompt avoids wasting tokens on
+    values the model would otherwise try to re-derive.
+    """
+    if deterministic is None:
+        return ""
+
+    zoning = deterministic.zoning_and_planning
+    payload = {
+        "zoning_and_planning": zoning.model_dump(
+            exclude={"subdivision_potential", "conflict_note"}
+        ),
+        "risk_factors": deterministic.risk_factors.model_dump(),
+        "connectivity": deterministic.connectivity.model_dump(),
+        "demographic_snapshot": deterministic.demographic_snapshot.model_dump(),
+        "education": (
+            deterministic.education.model_dump(
+                exclude={"nearby_schools_summary"}
+            )
+            if deterministic.education is not None
+            else None
+        ),
+    }
+
+    return (
+        "\n\n### PRE-FILLED DETERMINISTIC SECTIONS (authoritative)\n"
+        "These values are computed in code. Copy them verbatim into your JSON.\n"
+        "You may ONLY refine the following fields from the council text:\n"
+        "  - zoning_and_planning.subdivision_potential\n"
+        "  - zoning_and_planning.conflict_note\n"
+        "  - education.nearby_schools_summary\n"
+        "  - narrative.*\n"
+        "  - infrastructure — every item MUST include a source_url pointing at "
+        "the council document; items without one are discarded.\n"
+        "Any change to zoning_code, zoning_label, lga_name, overlays, "
+        "heritage_area, flood, bushfire, crime_density, connectivity or "
+        "demographic_snapshot is discarded.\n\n"
+        f"{json.dumps(payload, indent=2, default=str)}"
+    )
+
+
+def build_user_prompt(address: str, raw_data: dict, deterministic=None) -> str:
     """Build the user prompt for the configured LLM provider from raw scraped property data.
 
     Args:
         address: Full address string (e.g. "1 Collins St, Melbourne VIC 3000").
         raw_data: Dict from property_reports.raw_scraped_data column.
+        deterministic: Optional pre-assembled ``LlmOutput`` whose sections are
+            authoritative. When provided, the model is told to copy them
+            verbatim and to refine only the fields that need council text.
 
     Returns:
         Formatted prompt string with all data sources and the target schema.
@@ -674,4 +721,4 @@ NARRATIVE WRITING RULES:
 6. Maintain a neutral, analytical tone throughout. No cheerleading, no doom.
 
 SCHEMA:
-{json.dumps(OUTPUT_SCHEMA, indent=2)}"""
+{json.dumps(OUTPUT_SCHEMA, indent=2)}{_build_deterministic_block(deterministic)}"""

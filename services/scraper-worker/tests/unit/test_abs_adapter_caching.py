@@ -20,7 +20,7 @@ from app.adapters.national.abs_census import (
 class TestAbsCensusAdapterWithCaching:
     """Tests for ABS adapter with DB-backed caching."""
 
-    @patch("app.adapters.national.abs_census.get_db_connection")
+    @patch("app.adapters.national.abs_census.acquire_db_connection")
     @patch("app.adapters.national.abs_census.get_regional_data_from_db")
     @patch.object(AbsCensusAdapter, "_resolve_lga")
     def test_returns_cached_data_when_available(
@@ -69,7 +69,7 @@ class TestAbsCensusAdapterWithCaching:
 
     @patch("app.adapters.national.abs_census.store_regional_data_to_db")
     @patch("app.adapters.national.abs_census.get_regional_data_from_db")
-    @patch("app.adapters.national.abs_census.get_db_connection")
+    @patch("app.adapters.national.abs_census.acquire_db_connection")
     @patch.object(AbsCensusAdapter, "_fetch_lga_data")
     @patch.object(AbsCensusAdapter, "_parse_demographics")
     @patch.object(AbsCensusAdapter, "_resolve_lga")
@@ -130,7 +130,7 @@ class TestAbsCensusAdapterWithCaching:
 
     @patch("app.adapters.national.abs_census.store_regional_data_to_db")
     @patch("app.adapters.national.abs_census.get_regional_data_from_db")
-    @patch("app.adapters.national.abs_census.get_db_connection")
+    @patch("app.adapters.national.abs_census.acquire_db_connection")
     @patch.object(AbsCensusAdapter, "_fetch_lga_data")
     @patch.object(AbsCensusAdapter, "_parse_demographics")
     @patch.object(AbsCensusAdapter, "_resolve_lga")
@@ -176,7 +176,7 @@ class TestAbsCensusAdapterWithCaching:
         mock_store.assert_called_once()
 
     @patch("app.adapters.national.abs_census.get_regional_data_from_db")
-    @patch("app.adapters.national.abs_census.get_db_connection")
+    @patch("app.adapters.national.abs_census.acquire_db_connection")
     @patch.object(AbsCensusAdapter, "_resolve_lga")
     def test_handles_sa2_not_found(
         self,
@@ -203,7 +203,7 @@ class TestAbsCensusAdapterWithCaching:
 class TestAbsCensusDataCacheIntegration:
     """Integration tests for cache workflow (with mocked DB)."""
 
-    @patch("app.adapters.national.abs_census.get_db_connection")
+    @patch("app.adapters.national.abs_census.acquire_db_connection")
     @patch("app.adapters.national.abs_census.get_regional_data_from_db")
     @patch.object(AbsCensusAdapter, "_resolve_lga")
     def test_cache_hit_returns_source_as_cached(
@@ -247,7 +247,7 @@ class TestAbsCensusDataCacheIntegration:
 
     @patch("app.adapters.national.abs_census.store_regional_data_to_db")
     @patch("app.adapters.national.abs_census.get_regional_data_from_db")
-    @patch("app.adapters.national.abs_census.get_db_connection")
+    @patch("app.adapters.national.abs_census.acquire_db_connection")
     @patch.object(AbsCensusAdapter, "_fetch_lga_data")
     @patch.object(AbsCensusAdapter, "_parse_demographics")
     @patch.object(AbsCensusAdapter, "_resolve_lga")

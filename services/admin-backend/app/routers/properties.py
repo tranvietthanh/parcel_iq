@@ -5,11 +5,16 @@ from fastapi.concurrency import run_in_threadpool
 from typing import Literal
 from asyncpg import Connection
 import json
+import uuid
 from celery.result import AsyncResult
 
 from app.celery import celery_app
 from app.dependencies import get_db
 from app.core.service_auth import verify_service_token
+from app.services.dispatch_lock import (
+    acquire_dispatch_lock,
+    release_dispatch_lock,
+)
 from app.schemas.properties import (
     PropertyListItem,
     PropertyDetail,
@@ -421,42 +426,65 @@ async def force_scrape_property(
     if not row:
         raise HTTPException(status_code=404, detail="Property not found")
 
-    # Ensure the worker always has a canonical report row to transition.
-    report_id = await db.fetchval(
-        """
-        INSERT INTO property_reports (property_id, status)
-        VALUES ($1, 'QUEUING')
-        ON CONFLICT (property_id) DO UPDATE
-        SET status = 'QUEUING',
-            raw_scraped_data = NULL,
-            llm_parsed_insights = NULL,
-            confidence_scores = NULL,
-            overall_confidence = NULL,
-            error_message = NULL,
-            updated_at = NOW()
-        RETURNING id
-        """,
-        property_id,
-    )
-    
-    # Dispatch Celery task; include coordinates and other fields so the
-    # scraper task doesn't need to re-query the DB for them.
-    task_result = celery_app.send_task(
-        "scraper_worker.tasks.scrape_property",
-        kwargs={
-            "property_id": property_id,
-            "gnaf_pid": row.get("gnaf_pid"),
-            "address_string": row.get("address_string"),
-            "latitude": float(row["latitude"]) if row.get("latitude") is not None else None,
-            "longitude": float(row["longitude"]) if row.get("longitude") is not None else None,
-            "lga_name": row.get("lga_name"),
-            "state": row.get("state"),
-            "mode": request.mode,
-            "priority": request.priority,
-        },
-        queue="data_acquisition_queue",
-    )
-    
+    task_id = str(uuid.uuid4())
+    if not await acquire_dispatch_lock(property_id, task_id):
+        raise HTTPException(
+            status_code=409,
+            detail="A scrape or parse cycle is already in flight for this property",
+        )
+
+    try:
+        # Ensure the worker always has a canonical report row to transition.
+        # Every timing column except queued_at is reset: an admin re-scrape
+        # starts a new cycle, and a leftover scrape_finished_at/llm_started_at
+        # would make report_stage_timings compute negative durations.
+        report_id = await db.fetchval(
+            """
+            INSERT INTO property_reports (property_id, status, queued_at)
+            VALUES ($1, 'QUEUING', NOW())
+            ON CONFLICT (property_id) DO UPDATE
+            SET status = 'QUEUING',
+                raw_scraped_data = NULL,
+                llm_parsed_insights = NULL,
+                confidence_scores = NULL,
+                overall_confidence = NULL,
+                error_message = NULL,
+                queued_at = NOW(),
+                scrape_started_at = NULL,
+                scrape_finished_at = NULL,
+                llm_started_at = NULL,
+                llm_finished_at = NULL,
+                updated_at = NOW()
+            RETURNING id
+            """,
+            property_id,
+        )
+
+        # Dispatch Celery task; include coordinates and other fields so the
+        # scraper task doesn't need to re-query the DB for them. The lock value
+        # is the Celery task ID, so the worker releases exactly this run's lock.
+        task_result = celery_app.send_task(
+            "scraper_worker.tasks.scrape_property",
+            kwargs={
+                "property_id": property_id,
+                "gnaf_pid": row.get("gnaf_pid"),
+                "address_string": row.get("address_string"),
+                "latitude": float(row["latitude"]) if row.get("latitude") is not None else None,
+                "longitude": float(row["longitude"]) if row.get("longitude") is not None else None,
+                "lga_name": row.get("lga_name"),
+                "state": row.get("state"),
+                "mode": request.mode,
+                "priority": request.priority,
+            },
+            queue="data_acquisition_queue",
+            task_id=task_id,
+        )
+    except Exception:
+        # Broker down: release now instead of blocking the property for the
+        # full 15-minute lock TTL.
+        await release_dispatch_lock(property_id, task_id)
+        raise
+
     return TriggerScrapeResponse(
         property_id=property_id,
         task_id=task_result.id,

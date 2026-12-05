@@ -16,10 +16,12 @@ class TestScrapePropertyTask:
     @patch("app.services.db.save_scrape_results")
     @patch("app.services.db.get_council_config", return_value=None)
     @patch("app.services.db.mark_report_processing", return_value="report-id-123")
-    @patch("app.services.db.get_db_connection")
+    @patch("app.services.db.release_db_connection")
+    @patch("app.services.db.acquire_db_connection")
     def test_happy_path(
         self,
         mock_get_db: MagicMock,
+        mock_release_db: MagicMock,
         mock_mark_scraping: MagicMock,
         mock_get_council: MagicMock,
         mock_save: MagicMock,
@@ -55,6 +57,9 @@ class TestScrapePropertyTask:
         mock_mark_scraping.assert_called_once_with(mock_db, "prop-001")
         mock_get_council.assert_called_once_with(mock_db, "Melbourne", "VIC")
         mock_run_adapters.assert_called_once()
+        # Adapters run in threads; they must not share the task's connection.
+        job_arg = mock_run_adapters.call_args.args[0]
+        assert "_db" not in job_arg
         mock_merge.assert_called_once()
         mock_strip_pii.assert_called_once()
         mock_store_raw.assert_called_once()
@@ -71,16 +76,18 @@ class TestScrapePropertyTask:
             queue="llm_processing_queue",
         )
 
-        # DB connection closed
-        mock_db.close.assert_called_once()
+        # DB connection returned to the pool
+        mock_release_db.assert_called_once_with(mock_db)
 
     @patch("app.services.db.mark_report_failed")
-    @patch("app.services.db.get_db_connection")
+    @patch("app.services.db.release_db_connection")
+    @patch("app.services.db.acquire_db_connection")
     @patch("app.services.db.mark_report_processing", side_effect=Exception("DB error"))
     def test_marks_failed_on_final_retry(
         self,
         mock_mark_scraping: MagicMock,
         mock_get_db: MagicMock,
+        mock_release_db: MagicMock,
         mock_mark_failed: MagicMock,
     ):
         """When scraping fails, the task should attempt retry.
@@ -106,7 +113,7 @@ class TestScrapePropertyTask:
         except Exception:
             pass
 
-        # DB connection should be closed in finally block
-        mock_db.close.assert_called_once()
+        # DB connection should be released in the finally block
+        mock_release_db.assert_called_once_with(mock_db)
         # Rollback should have been called on error
         mock_db.rollback.assert_called_once()

@@ -12,7 +12,7 @@ class TestAbsCensusAdapter:
     """Tests for the ABS Census adapter."""
 
     @patch("app.adapters.national.abs_census.get_regional_data_from_db")
-    @patch("app.adapters.national.abs_census.get_db_connection")
+    @patch("app.adapters.national.abs_census.acquire_db_connection")
     @patch.object(AbsCensusAdapter, "_parse_demographics")
     @patch.object(AbsCensusAdapter, "_fetch_lga_data")
     @patch.object(AbsCensusAdapter, "_resolve_lga")
@@ -152,3 +152,58 @@ class TestNbnCoAdapter:
         adapter = NbnCoAdapter()
         result = adapter.scrape({"gnaf_pid": None, "address_string": None})
         assert result["nbn"] is None
+
+
+class TestAbsCensusConnectionOwnership:
+    """Phase 6: the adapter must not leak the connection it opens, and must
+    never release a connection the task owns."""
+
+    @patch("app.adapters.national.abs_census.acquire_db_connection")
+    @patch.object(AbsCensusAdapter, "_fetch_lga_data")
+    @patch.object(AbsCensusAdapter, "_resolve_lga", return_value="24600")
+    def test_releases_own_connection_when_fetch_raises(
+        self,
+        mock_resolve: MagicMock,
+        mock_fetch: MagicMock,
+        mock_acquire: MagicMock,
+        sample_job: dict,
+    ):
+        from app.adapters.national import abs_census
+
+        # The unit conftest replaces the module-level release with a fresh
+        # MagicMock per test; assert against that same object.
+        mock_release = abs_census.release_db_connection
+        mock_db = MagicMock()
+        mock_acquire.return_value = mock_db
+        mock_fetch.side_effect = RuntimeError("ABS API exploded")
+
+        adapter = AbsCensusAdapter()
+        result = adapter.scrape(sample_job)
+
+        assert result["demographics"] is None
+        # The exception path used to leak this connection.
+        mock_release.assert_called_once_with(mock_db)
+
+    @patch("app.adapters.national.abs_census.release_db_connection")
+    @patch("app.adapters.national.abs_census.acquire_db_connection")
+    @patch.object(AbsCensusAdapter, "_fetch_lga_data")
+    @patch.object(AbsCensusAdapter, "_resolve_lga", return_value="24600")
+    def test_does_not_release_task_owned_connection(
+        self,
+        mock_resolve: MagicMock,
+        mock_fetch: MagicMock,
+        mock_acquire: MagicMock,
+        mock_release: MagicMock,
+        sample_job: dict,
+    ):
+        mock_fetch.side_effect = RuntimeError("ABS API exploded")
+        job = dict(sample_job)
+        job["_db"] = MagicMock()  # the task's shared connection
+
+        adapter = AbsCensusAdapter()
+        result = adapter.scrape(job)
+
+        assert result["demographics"] is None
+        # One connection per task: the adapter neither opens nor releases.
+        mock_acquire.assert_not_called()
+        mock_release.assert_not_called()

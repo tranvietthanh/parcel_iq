@@ -203,3 +203,55 @@ class TestGenericStateAdapter:
             "data_sources",
         }
         assert expected_keys.issubset(result.keys())
+
+
+class TestVicPlanConnectionOwnership:
+    """The pooled connection must be released, never closed.
+
+    psycopg2 only returns a slot to a ``SimpleConnectionPool`` on ``putconn``;
+    calling ``close()`` leaves the connection in ``_used`` forever and the pool
+    wedges after ``DB_POOL_MAX_CONN`` scrapes.
+    """
+
+    @patch("app.adapters.state.vic_plan.release_db_connection")
+    @patch("app.adapters.state.vic_plan.acquire_db_connection")
+    @patch("app.adapters.state.vic_plan.store_vic_plan_data")
+    @patch(
+        "app.adapters.state.vic_plan.get_cached_vic_plan_data",
+        return_value={"zoning_code": "GRZ1"},
+    )
+    def test_cache_hit_releases_connection(
+        self,
+        mock_cache: MagicMock,
+        mock_store: MagicMock,
+        mock_acquire: MagicMock,
+        mock_release: MagicMock,
+        sample_job: dict,
+    ):
+        adapter = VicPlanAdapter()
+        result = adapter.scrape(sample_job)
+
+        assert result == {"zoning_code": "GRZ1"}
+        mock_release.assert_called_once_with(mock_acquire.return_value)
+        mock_acquire.return_value.close.assert_not_called()
+
+    @patch("app.adapters.state.vic_plan.release_db_connection")
+    @patch("app.adapters.state.vic_plan.acquire_db_connection")
+    @patch("app.adapters.state.vic_plan.store_vic_plan_data")
+    @patch("app.adapters.state.vic_plan.get_cached_vic_plan_data", return_value=None)
+    @patch.object(VicPlanAdapter, "fetch_json", side_effect=TimeoutError("API timeout"))
+    def test_error_path_releases_connection(
+        self,
+        mock_fetch: MagicMock,
+        mock_cache: MagicMock,
+        mock_store: MagicMock,
+        mock_acquire: MagicMock,
+        mock_release: MagicMock,
+        sample_job: dict,
+    ):
+        adapter = VicPlanAdapter()
+        result = adapter.scrape(sample_job)
+
+        assert result["zoning_code"] is None
+        mock_release.assert_called_once_with(mock_acquire.return_value)
+        mock_acquire.return_value.close.assert_not_called()

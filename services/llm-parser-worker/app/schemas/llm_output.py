@@ -9,6 +9,7 @@ from parceliq_types.llm_output import (  # noqa: F401
     CrimeDensityEntry,
     DemographicTrendAnalysis,
     DemographicSnapshot,
+    Education,
     InfrastructureItem,
     LlmOutput,
     Narrative,
@@ -18,6 +19,7 @@ from parceliq_types.llm_output import (  # noqa: F401
     RoiScenario,
     RoiScenarios,
     ScenarioAssumptions,
+    SchoolEntry,
     ZoningAndPlanning,
 )
 
@@ -35,5 +37,7 @@ __all__ = [
     "RoiScenarios",
     "DemographicSnapshot",
     "DemographicTrendAnalysis",
+    "Education",
+    "SchoolEntry",
     "Narrative",
 ]

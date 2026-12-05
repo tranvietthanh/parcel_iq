@@ -7,6 +7,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from app.adapters.base import BaseAdapter
+from app.adapters.browser_base import BaseBrowserAdapter, COUNCIL_RATE_HOST
 
 
 class ConcreteAdapter(BaseAdapter):
@@ -69,3 +70,58 @@ class TestBaseAdapter:
         result = adapter.fetch_json("https://api.example.com/data")
         assert result == {"ok": True}
         assert mock_request.call_count == 3
+
+    @patch("app.adapters.base.wait_for_token")
+    @patch("app.adapters.base.httpx.request")
+    def test_fetch_json_throttles_the_target_host(
+        self, mock_request: MagicMock, mock_wait: MagicMock
+    ):
+        """The rate limiter must be keyed on the URL's host, not a global bucket."""
+        mock_request.return_value = MagicMock(
+            json=MagicMock(return_value={"ok": True}),
+            raise_for_status=MagicMock(),
+        )
+
+        ConcreteAdapter().fetch_json("https://api.vicplan.example/path")
+
+        mock_wait.assert_called_once_with("api.vicplan.example")
+
+
+class _ConcreteBrowserAdapter(BaseBrowserAdapter):
+    def _run_scrape(self, page, job):  # noqa: ARG002
+        return {}
+
+
+class TestBrowserAdapterThrottling:
+    """Council navigation must go through the shared council bucket."""
+
+    @patch("app.adapters.browser_base.wait_for_token")
+    def test_goto_acquires_a_council_token(self, mock_wait: MagicMock):
+        page = MagicMock()
+        _ConcreteBrowserAdapter()._goto(page, "https://council.example/planning")
+
+        mock_wait.assert_called_once_with(COUNCIL_RATE_HOST)
+        page.goto.assert_called_once_with("https://council.example/planning")
+
+    @patch("app.adapters.browser_base.wait_for_token")
+    def test_pdf_fetch_acquires_a_council_token(self, mock_wait: MagicMock):
+        page = MagicMock()
+        page.context.request.get.return_value.body.return_value = b"%PDF-1.4"
+
+        with patch("app.services.minio_client.store_raw_pdf"), patch(
+            "app.utils.pdf_extract.extract_text_from_pdf_bytes", return_value="text"
+        ):
+            _ConcreteBrowserAdapter()._extract_pdf(
+                "https://council.example/minutes.pdf", "prop-1", page
+            )
+
+        mock_wait.assert_called_once_with(COUNCIL_RATE_HOST)
+
+    @patch("app.adapters.browser_base.wait_for_token")
+    def test_throttle_failure_does_not_break_navigation(self, mock_wait: MagicMock):
+        mock_wait.side_effect = RuntimeError("redis down")
+        page = MagicMock()
+
+        _ConcreteBrowserAdapter()._goto(page, "https://council.example/planning")
+
+        page.goto.assert_called_once()

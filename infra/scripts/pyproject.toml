@@ -6,6 +6,8 @@ requires-python = ">=3.12"
 dependencies = [
     "fiona==1.10.1",
     "psycopg2-binary==2.9.9",
+    "celery[redis]>=5.4,<6",
+    "redis>=5,<6",
 ]
 
 [tool.uv]

@@ -11,14 +11,30 @@ import logging
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from app.adapters.base import BaseAdapter
+from app.adapters.national.nbnco import NbnCoAdapter
 from app.adapters.registry import (
     COUNCIL_ADAPTER_MAP,
     NATIONAL_ADAPTERS,
     STATE_ADAPTER_MAP,
     GenericStateAdapter,
 )
+from app.config import settings
 
 logger = logging.getLogger(__name__)
+
+
+def active_national_adapters() -> list[type[BaseAdapter]]:
+    """Return the national adapters that should run for this task.
+
+    ``NATIONAL_ADAPTERS`` stays the single registry, but decommissioned
+    adapters are filtered out here. The flag is read at task time so an
+    operator can disable one without a code change (a restart is still needed,
+    because settings are loaded once per process).
+    """
+    adapters = list(NATIONAL_ADAPTERS)
+    if not settings.ENABLE_NBN_ADAPTER:
+        adapters = [cls for cls in adapters if cls is not NbnCoAdapter]
+    return adapters
 
 
 def run_adapters_parallel(
@@ -41,8 +57,8 @@ def run_adapters_parallel(
     """
     tasks: list[tuple[str, type[BaseAdapter], dict]] = []
 
-    # National adapters (always run)
-    for adapter_cls in NATIONAL_ADAPTERS:
+    # National adapters (all except decommissioned ones)
+    for adapter_cls in active_national_adapters():
         tasks.append(("national", adapter_cls, {}))
 
     # State adapter

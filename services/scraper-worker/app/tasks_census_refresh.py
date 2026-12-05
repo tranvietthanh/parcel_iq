@@ -15,7 +15,7 @@ from app.services.abs_census_db import (
     count_cached_regional_data,
     store_regional_data_to_db,
 )
-from app.services.db import get_db_connection
+from app.services.db import acquire_db_connection, release_db_connection
 
 logger = logging.getLogger(__name__)
 
@@ -41,8 +41,9 @@ def refresh_abs_census_complete(self, delete_existing: bool = True, force: bool 
     Returns:
         Dict with refresh statistics
     """
+    db = None
     try:
-        db = get_db_connection()
+        db = acquire_db_connection()
         adapter = AbsCensusAdapter()
 
         count_before = count_cached_regional_data(db)
@@ -112,7 +113,6 @@ def refresh_abs_census_complete(self, delete_existing: bool = True, force: bool 
                 continue
 
         count_after = count_cached_regional_data(db)
-        db.close()
 
         logger.info(
             "Regional refresh complete. Cached: %d LGAs (before: %d, after: %d)",
@@ -143,3 +143,7 @@ def refresh_abs_census_complete(self, delete_existing: bool = True, force: bool 
             "error": str(exc),
             "message": f"Census refresh failed after {self.max_retries} retries",
         }
+
+    finally:
+        if db is not None:
+            release_db_connection(db)

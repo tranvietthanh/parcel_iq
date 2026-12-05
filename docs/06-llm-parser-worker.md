@@ -305,7 +305,22 @@ def get_llm_client() -> BaseLLMClient:
 
 llm_client = get_llm_client()
 ```
+
+### Verifying endpoint capabilities
+
+An OpenAI-compatible endpoint may reject optional request features with a hard
+400. Before enabling JSON mode (`LLM_JSON_MODE`) or changing the token budget,
+probe the configured endpoint:
+
+```bash
+cd services/llm-parser-worker
+uv run python scripts/verify_provider_capabilities.py --json
 ```
+
+The script makes one small, real (billed) request per feature —
+`temperature`, `max_tokens` and `response_format=json_object` — and exits `0`
+only when every probe is accepted. `--base-url`, `--model`, `--api-key` and
+`--timeout` override the configured values for a one-off check.
 
 ---
 

@@ -34,13 +34,14 @@ class ObjectiveCouncilAdapter(BaseBrowserAdapter):
         submit_selector = self.config.get("submit_selector", "#btnSearch")
         results_selector = self.config.get("results_selector", ".search-results")
 
-        page.goto(self.base_url, wait_until="domcontentloaded", timeout=30_000)
+        self._goto(page, self.base_url, wait_until="domcontentloaded", timeout=30_000)
         page.wait_for_selector(search_selector, state="visible", timeout=10_000)
         page.wait_for_timeout(_CRAWL_DELAY_MS)
 
         page.fill(search_selector, job["address_string"])
 
         # Objective portals have an explicit search button; fall back to Enter
+        self._throttle()
         if page.query_selector(submit_selector):
             page.click(submit_selector)
         else:

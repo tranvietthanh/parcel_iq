@@ -251,6 +251,14 @@ import-gnaf: ## Import G-NAF data (usage: make import-gnaf source=/path/to/gnaf.
 create-properties: ## Create properties from GNAF thin import (usage: make create-properties [state=VIC] [limit=10000] [batch=1000])
 	cd infra/scripts && DATABASE_URL=$(DB_URL) uv run python create_properties_from_gnaf.py $(if $(state),--state $(state)) $(if $(limit),--limit $(limit)) $(if $(batch),--batch-size $(batch))
 
+.PHONY: load-test-pipeline
+load-test-pipeline: ## Load-test the ingestion pipeline (usage: make load-test-pipeline [count=100] [state=VIC] [target=local|staging|prod]; prod needs confirm-prod=1)
+	cd infra/scripts && DATABASE_URL=$(DB_URL) REDIS_URL=redis://localhost:$${REDIS_PORT:-6379}/0 \
+		uv run python load_test_pipeline.py --count $(or $(count),100) \
+		$(if $(state),--state $(state)) \
+		--target $(or $(target),local) \
+		$(if $(confirm-prod),--confirm-prod)
+
 # ─── K8s Deploy (Remote K3s) ─────────────────────────────────────────────────
 
 SERVICES := public-api admin-backend public-web admin-web scraper-worker llm-parser-worker

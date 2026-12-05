@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 from abc import ABC, abstractmethod
+from urllib.parse import urlparse
 
 import httpx
 
@@ -57,9 +58,11 @@ class BaseAdapter(ABC):
         """
 
         def _request() -> dict:
-            # Enforce global scraper rate limit before making outbound requests
+            # Enforce the per-host scraper rate limit before making outbound
+            # requests. Each host has its own bucket, so a slow council portal
+            # never blocks VicPlan or ABS.
             try:
-                wait_for_token()
+                wait_for_token(urlparse(url).hostname or "unknown")
             except Exception:
                 # If rate limiter fails (e.g., Redis down), proceed without blocking
                 logger.exception("Scraper rate limiter failed — proceeding without throttle")

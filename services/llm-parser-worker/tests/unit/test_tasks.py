@@ -1,3 +1,4 @@
+import json
 from contextlib import ExitStack
 from unittest.mock import MagicMock, patch
 
@@ -11,7 +12,15 @@ def _make_task_mocks(user_row=None):
     mock_conn = mock_db.return_value
     mock_cursor = mock_conn.cursor.return_value.__enter__.return_value
     mock_cursor.fetchone.side_effect = [
-        {"raw_scraped_data": {"some": "data"}},
+        {
+            "raw_scraped_data": {
+                "some": "data",
+                # Council text is present so existing tests exercise the
+                # provider path. The deterministic (no-text) path has its own
+                # test that asserts the provider is never called.
+                "council_planning_applications_text": "DA-2024-0001: Approved.",
+            }
+        },
         user_row,
     ]
     mock_parsed_llm = MagicMock()
@@ -23,10 +32,11 @@ def _task_patches(mock_db, mock_parsed_llm):
     from app.schemas.confidence import ConfidenceResult
 
     return [
-        patch("app.tasks.get_db_connection", mock_db),
+        patch("app.tasks.acquire_db_connection", mock_db),
         patch("app.tasks.build_user_prompt", return_value="prompt"),
         patch("app.tasks.llm_client.generate_json", return_value='{"parsed": "ok"}'),
         patch("app.tasks.LlmOutput.model_validate_json", return_value=mock_parsed_llm),
+        patch("app.tasks.merge_model_output", return_value=mock_parsed_llm),
         patch(
             "app.tasks.compute_confidence",
             return_value=ConfidenceResult(scores={"overall_avg": 0.9}, overall="HIGH"),
@@ -150,7 +160,7 @@ def test_parse_with_llm_calls_rate_limiter_and_records_on_success():
     patches = _task_patches(mock_db, mock_parsed_llm)
 
     with ExitStack() as stack:
-        for p in patches[:5]:
+        for p in patches[:6]:
             stack.enter_context(p)
         mock_is_exhausted = stack.enter_context(
             patch("app.tasks.is_daily_quota_exhausted", return_value=False)
@@ -177,7 +187,7 @@ def test_parse_with_llm_does_not_record_quota_on_failure():
     )
 
     with ExitStack() as stack:
-        for p in patches[:5]:
+        for p in patches[:6]:
             stack.enter_context(p)
         stack.enter_context(patch("app.tasks.is_daily_quota_exhausted", return_value=False))
         stack.enter_context(patch("app.tasks.wait_for_token"))
@@ -197,7 +207,7 @@ def test_parse_with_llm_rate_limit_updates_timestamp_before_retry():
     mock_db, mock_cursor, mock_parsed_llm = _make_task_mocks()
     patches = _task_patches(mock_db, mock_parsed_llm)
     # wait_for_token times out
-    patches[6] = patch(
+    patches[7] = patch(
         "app.tasks.wait_for_token",
         side_effect=RuntimeError("RATE_LIMIT: token wait exceeded max_wait_seconds"),
     )
@@ -232,7 +242,7 @@ def test_parse_with_llm_daily_quota_exceeded_retries_with_midnight_countdown():
 
     mock_db, mock_cursor, mock_parsed_llm = _make_task_mocks()
     patches = _task_patches(mock_db, mock_parsed_llm)
-    patches[5] = patch("app.tasks.is_daily_quota_exhausted", return_value=True)
+    patches[6] = patch("app.tasks.is_daily_quota_exhausted", return_value=True)
 
     with ExitStack() as stack:
         for p in patches:
@@ -268,7 +278,7 @@ def test_parse_with_llm_daily_quota_exhaustion_marks_report_failed():
 
     mock_db, mock_cursor, mock_parsed_llm = _make_task_mocks()
     patches = _task_patches(mock_db, mock_parsed_llm)
-    patches[5] = patch("app.tasks.is_daily_quota_exhausted", return_value=True)
+    patches[6] = patch("app.tasks.is_daily_quota_exhausted", return_value=True)
 
     with ExitStack() as stack:
         for p in patches:
@@ -359,7 +369,7 @@ def test_parse_with_llm_rate_limit_exhaustion_marks_report_failed():
 
     mock_db, mock_cursor, mock_parsed_llm = _make_task_mocks()
     patches = _task_patches(mock_db, mock_parsed_llm)
-    patches[6] = patch(
+    patches[7] = patch(
         "app.tasks.wait_for_token",
         side_effect=RuntimeError("RATE_LIMIT: token wait exceeded max_wait_seconds"),
     )
@@ -386,3 +396,358 @@ def test_parse_with_llm_rate_limit_exhaustion_marks_report_failed():
     assert failed_call is not None, "Expected an UPDATE setting status='FAILED'"
     error_param = failed_call[0][1][0]
     assert "RATE_LIMIT" in error_param
+
+
+# ── Repair loop and PII-safe error handling ────────────────────────────────
+
+RAW_MODEL_MARKER = "SECRET_COUNCIL_APPLICANT_NAME_XYZ"
+
+
+def _repair_patches(mock_db, mock_parsed, generate_mock, validate_side_effect):
+    """Patches for the validation/repair path.
+
+    Returns a dict of context managers so each test can enter them in order.
+    """
+    from app.schemas.confidence import ConfidenceResult
+
+    return {
+        "db": patch("app.tasks.acquire_db_connection", mock_db),
+        "prompt": patch("app.tasks.build_user_prompt", return_value="prompt"),
+        "generate": patch("app.tasks.llm_client.generate_json", generate_mock),
+        "validate": patch(
+            "app.tasks.LlmOutput.model_validate_json", side_effect=validate_side_effect
+        ),
+        "merge": patch("app.tasks.merge_model_output", return_value=mock_parsed),
+        "confidence": patch(
+            "app.tasks.compute_confidence",
+            return_value=ConfidenceResult(scores={"overall_avg": 0.9}, overall="HIGH"),
+        ),
+        "quota": patch("app.tasks.is_daily_quota_exhausted", return_value=False),
+        "token": patch("app.tasks.wait_for_token", return_value=None),
+        "record": patch("app.tasks.record_llm_request", return_value=None),
+    }
+
+
+def test_parse_with_llm_repairs_exactly_once():
+    """Invalid JSON → one repair call → valid output succeeds."""
+    from app.tasks import parse_with_llm
+
+    mock_db, _, mock_parsed_llm = _make_task_mocks()
+    generate_mock = MagicMock(return_value=f'{{"raw": "{RAW_MODEL_MARKER}"}}')
+
+    patches = _repair_patches(
+        mock_db, mock_parsed_llm, generate_mock, [ValueError("bad json"), mock_parsed_llm]
+    )
+    with ExitStack() as stack:
+        for ctx in patches.values():
+            stack.enter_context(ctx)
+        parse_with_llm("prop_1", "rep_1", "123 Fake St")
+
+    assert generate_mock.call_count == 2
+    repair_prompt = generate_mock.call_args_list[1].args[1]
+    assert "REPAIR REQUIRED" in repair_prompt
+    assert "bad json" in repair_prompt
+
+
+def test_parse_with_llm_does_not_repair_more_than_once():
+    """Invalid JSON twice must stop after one repair, not loop."""
+    from app.tasks import parse_with_llm
+
+    mock_db, mock_cursor, mock_parsed_llm = _make_task_mocks()
+    generate_mock = MagicMock(return_value=f'{{"raw": "{RAW_MODEL_MARKER}"}}')
+
+    patches = _repair_patches(
+        mock_db, mock_parsed_llm, generate_mock, [ValueError("bad"), ValueError("still bad")]
+    )
+    with ExitStack() as stack:
+        for ctx in patches.values():
+            stack.enter_context(ctx)
+        stack.enter_context(patch.object(parse_with_llm, "max_retries", 3))
+        stack.enter_context(patch.object(parse_with_llm.request, "retries", 3))
+        parse_with_llm("prop_1", "rep_1", "123 Fake St")
+
+    assert generate_mock.call_count == 2
+
+    execute_calls = mock_cursor.execute.call_args_list
+    failed_call = next(
+        (call for call in execute_calls if "status='FAILED'" in call[0][0]),
+        None,
+    )
+    assert failed_call is not None, "Expected an UPDATE setting status='FAILED'"
+    error_param = failed_call[0][1][0]
+    # The raw model body must never be persisted into error_message.
+    assert RAW_MODEL_MARKER not in error_param
+    assert "Raw:" not in error_param
+    assert "failed Pydantic validation after repair" in error_param
+
+
+def test_validation_failure_log_has_no_raw_body_in_production(caplog):
+    """Production logs must not contain raw model output (council-text PII)."""
+    import logging
+
+    from app.tasks import parse_with_llm
+
+    mock_db, _, mock_parsed_llm = _make_task_mocks()
+    generate_mock = MagicMock(return_value=f'{{"raw": "{RAW_MODEL_MARKER}"}}')
+
+    patches = _repair_patches(
+        mock_db, mock_parsed_llm, generate_mock, [ValueError("bad"), ValueError("still bad")]
+    )
+    with ExitStack() as stack:
+        for ctx in patches.values():
+            stack.enter_context(ctx)
+        stack.enter_context(patch("app.tasks.settings.ENVIRONMENT", "production"))
+        stack.enter_context(patch.object(parse_with_llm, "max_retries", 3))
+        stack.enter_context(patch.object(parse_with_llm.request, "retries", 3))
+        with caplog.at_level(logging.DEBUG):
+            parse_with_llm("prop_1", "rep_1", "123 Fake St")
+
+    assert RAW_MODEL_MARKER not in caplog.text
+    assert "excerpt withheld" in caplog.text
+
+
+def test_validation_summary_excludes_input_values():
+    """Pydantic's default repr echoes input values; our summary must not."""
+    from pydantic import BaseModel, ValidationError
+
+    from app.tasks import _summarise_validation_error
+
+    class _Model(BaseModel):
+        count: int
+
+    try:
+        _Model.model_validate({"count": RAW_MODEL_MARKER})
+    except ValidationError as exc:
+        summary = _summarise_validation_error(exc)
+
+    assert RAW_MODEL_MARKER not in summary
+    assert "count" in summary
+
+
+def test_json_mode_payload_is_off_by_default():
+    """LLM_JSON_MODE must not be sent to the provider unless enabled."""
+    from app.tasks import _response_format
+
+    assert _response_format() is None
+
+
+def test_json_mode_payload_when_enabled():
+    from app.tasks import _response_format
+
+    with patch("app.tasks.settings.LLM_JSON_MODE", True):
+        assert _response_format() == {"type": "json_object"}
+
+
+# ── Deterministic assembly gate (Phase 4) ──────────────────────────────────
+
+NO_COUNCIL_RAW = {
+    "zoning_code": "GRZ1",
+    "zoning_label": "General Residential Zone - Schedule 1",
+    "lga_name": "Boroondara",
+    "flood_risk": "LOW",
+    "bushfire_risk": "NONE",
+    "nbn": {"tech_type": "FTTP", "service_status": "available"},
+    "demographics": {"latest": {"total_population": 171000}},
+    "nearby_schools": {
+        "schools_by_type": {
+            "Primary": [
+                {
+                    "name": "Hawthorn Primary School",
+                    "distance_km": 0.6,
+                    "in_catchment": True,
+                    "enrolments": 420,
+                    "sector": "Government",
+                }
+            ]
+        }
+    },
+    "council_planning_applications_text": None,
+    "council_meeting_minutes_text": "",
+}
+
+
+def test_no_council_text_completes_without_any_provider_call():
+    """A property with no council text must complete READY with zero LLM calls."""
+    from app.tasks import parse_with_llm
+
+    mock_db, mock_cursor, _ = _make_task_mocks()
+    mock_cursor.fetchone.side_effect = [
+        {"raw_scraped_data": NO_COUNCIL_RAW},
+        None,  # no requesting user -> no email
+    ]
+
+    generate = MagicMock(side_effect=AssertionError("provider must not be called"))
+    record = MagicMock()
+    patches = _task_patches(mock_db, MagicMock())
+    patches[2] = patch("app.tasks.llm_client.generate_json", generate)
+    patches[8] = patch("app.tasks.record_llm_request", record)
+
+    with ExitStack() as stack:
+        for p in patches:
+            stack.enter_context(p)
+        parse_with_llm("prop_1", "rep_1", "123 Fake St")
+
+    generate.assert_not_called()
+    record.assert_not_called()
+
+    # The deterministic sections were persisted, not a provider response.
+    execute_calls = mock_cursor.execute.call_args_list
+    ready_call = next(
+        (call for call in execute_calls if "llm_parsed_insights" in call[0][0]),
+        None,
+    )
+    assert ready_call is not None, "Expected the READY upsert"
+    persisted = json.loads(ready_call[0][1][0])
+    assert persisted["zoning_and_planning"]["zoning_code"] == "GRZ1"
+    assert persisted["infrastructure"] == []
+
+
+def test_council_text_merges_model_output_over_deterministic_sections():
+    """With council text, the model output is merged over the deterministic base."""
+    from app.tasks import parse_with_llm
+
+    mock_db, _, mock_parsed_llm = _make_task_mocks()
+    merged = MagicMock()
+    merged.model_dump.return_value = {"merged": True}
+
+    patches = _task_patches(mock_db, mock_parsed_llm)
+    patches[4] = patch("app.tasks.merge_model_output", return_value=merged)
+
+    with ExitStack() as stack:
+        for p in patches:
+            stack.enter_context(p)
+        merge_mock = stack.enter_context(
+            patch("app.tasks.merge_model_output", return_value=merged)
+        )
+        parse_with_llm("prop_1", "rep_1", "123 Fake St")
+
+    merge_mock.assert_called_once()
+    deterministic, model_output = merge_mock.call_args.args
+    assert deterministic.zoning_and_planning.zoning_code is None
+    assert model_output is mock_parsed_llm
+
+
+# ── Transaction scope (Phase 6) ─────────────────────────────────────────────
+
+
+def test_provider_call_runs_without_an_open_transaction():
+    """The provider call must happen outside a DB transaction.
+
+    ``llm_started_at`` is stamped and committed immediately before the
+    network call; holding the transaction from the earlier SELECT open across
+    a multi-second provider request would pin a snapshot and a pooled
+    connection. Record the DB event log and assert the last event before the
+    provider call is that commit.
+    """
+    from app.tasks import parse_with_llm
+
+    mock_db, mock_cursor, mock_parsed_llm = _make_task_mocks(user_row=None)
+    events: list[str] = []
+
+    def _record_execute(sql, *args, **kwargs):
+        events.append("SQL:" + " ".join(sql.split()))
+
+    mock_cursor.execute.side_effect = _record_execute
+    mock_db.return_value.commit.side_effect = lambda: events.append("COMMIT")
+
+    def _record_provider(*args, **kwargs):
+        events.append("PROVIDER")
+        return '{"parsed": "ok"}'
+
+    with ExitStack() as stack:
+        for p in _task_patches(mock_db, mock_parsed_llm):
+            stack.enter_context(p)
+        # Entered last, so this overrides the default generate_json patch.
+        stack.enter_context(
+            patch("app.tasks.llm_client.generate_json", side_effect=_record_provider)
+        )
+        parse_with_llm("prop_1", "rep_1", "123 Fake St")
+
+    provider_idx = events.index("PROVIDER")
+    assert events[provider_idx - 1] == "COMMIT"
+    assert "llm_started_at" in events[provider_idx - 2]
+
+
+def test_repair_takes_a_second_rate_limit_token_and_requeries_quota():
+    """A repair is a second billed request: it must not bypass the limiter."""
+    from app.tasks import parse_with_llm
+
+    mock_db, _, mock_parsed_llm = _make_task_mocks()
+    generate_mock = MagicMock(return_value='{"parsed": "ok"}')
+    patches = _repair_patches(
+        mock_db,
+        mock_parsed_llm,
+        generate_mock,
+        [ValueError("bad json"), mock_parsed_llm],
+    )
+
+    with ExitStack() as stack:
+        for ctx in patches.values():
+            stack.enter_context(ctx)
+        token_mock = stack.enter_context(patch("app.tasks.wait_for_token", return_value=None))
+        quota_mock = stack.enter_context(
+            patch("app.tasks.is_daily_quota_exhausted", return_value=False)
+        )
+        parse_with_llm("prop_1", "rep_1", "123 Fake St")
+
+    assert generate_mock.call_count == 2
+    # One token for the first call, one for the repair.
+    assert token_mock.call_count == 2
+    assert quota_mock.call_count >= 2
+
+
+def test_superseded_cycle_returns_before_calling_the_provider():
+    """A newer request wipes raw_scraped_data; the stale task must stop."""
+    from app.tasks import parse_with_llm
+
+    mock_db, mock_cursor, mock_parsed_llm = _make_task_mocks()
+    mock_cursor.fetchone.side_effect = [
+        {"raw_scraped_data": None, "queued_at": "2026-01-01T00:00:00Z"}
+    ]
+    generate_mock = MagicMock(return_value='{"parsed": "ok"}')
+
+    with ExitStack() as stack:
+        for p in _task_patches(mock_db, mock_parsed_llm):
+            stack.enter_context(p)
+        generate_mock = stack.enter_context(
+            patch("app.tasks.llm_client.generate_json", generate_mock)
+        )
+        parse_with_llm("prop_1", "rep_1", "123 Fake St")
+
+    generate_mock.assert_not_called()
+    assert not any(
+        "status='READY'" in call.args[0] for call in mock_cursor.execute.call_args_list
+    )
+
+
+def test_superseded_ready_update_does_not_stamp_finish_or_send_email():
+    """If the cycle marker changed, the READY update matches zero rows."""
+    from app.tasks import parse_with_llm
+
+    mock_db, mock_cursor, mock_parsed_llm = _make_task_mocks(
+        user_row={"email": "test@example.com", "slug": "123-fake-st"}
+    )
+    mock_cursor.fetchone.side_effect = [
+        {
+            "raw_scraped_data": {
+                "council_planning_applications_text": "DA-2024-0001: Approved."
+            },
+            "queued_at": "2026-01-01T00:00:00Z",
+        },
+        {"email": "test@example.com", "slug": "123-fake-st"},
+    ]
+    # Zero rows touched by the guarded READY update.
+    mock_cursor.rowcount = 0
+
+    with ExitStack() as stack:
+        for p in _task_patches(mock_db, mock_parsed_llm):
+            stack.enter_context(p)
+        send_email = stack.enter_context(
+            patch("app.services.email.send_report_ready_email")
+        )
+        parse_with_llm("prop_1", "rep_1", "123 Fake St")
+
+    send_email.assert_not_called()
+    assert not any(
+        "llm_finished_at" in call.args[0] for call in mock_cursor.execute.call_args_list
+    )

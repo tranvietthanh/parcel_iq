@@ -15,7 +15,7 @@ import logging
 from datetime import UTC, datetime
 
 from app.adapters.base import BaseAdapter
-from app.services.db import get_db_connection, update_property_nbn_loc_id
+from app.services.db import acquire_db_connection, release_db_connection, update_property_nbn_loc_id
 
 logger = logging.getLogger(__name__)
 
@@ -66,16 +66,17 @@ class NbnCoAdapter(BaseAdapter):
         # Persist resolved loc_id back to the property row so future runs reuse it
         property_id = job.get("property_id")
         if property_id:
+            db = job.get("_db")
+            owns_db = db is None
             try:
-                db = get_db_connection()
+                if owns_db:
+                    db = acquire_db_connection()
                 update_property_nbn_loc_id(db, property_id, loc_id)
             except Exception:
                 logger.exception("Failed to persist nbn_loc_id=%s for property=%s", loc_id, property_id)
             finally:
-                try:
-                    db.close()
-                except Exception:
-                    pass
+                if owns_db and db is not None:
+                    release_db_connection(db)
 
         return self._fetch_details(loc_id)
 

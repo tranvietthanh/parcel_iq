@@ -29,7 +29,7 @@ from urllib.parse import urlencode
 
 from app.adapters.base import BaseAdapter
 from app.config import settings
-from app.services.db import get_db_connection
+from app.services.db import acquire_db_connection, release_db_connection
 from app.services.vic_plan_db import get_cached_vic_plan_data, store_vic_plan_data
 
 logger = logging.getLogger(__name__)
@@ -511,7 +511,7 @@ class VicPlanAdapter(BaseAdapter):
                 # Cache read is best-effort. Unit tests and local runs should
                 # still work even when Postgres is unavailable.
                 try:
-                    db = get_db_connection()
+                    db = acquire_db_connection()
                     cached = get_cached_vic_plan_data(db, lat, lng)
                     if cached:
                         logger.debug("VicPlan cache hit for lat=%s lng=%s", lat, lng)
@@ -522,11 +522,8 @@ class VicPlanAdapter(BaseAdapter):
                         lat,
                         lng,
                     )
-                    if db:
-                        try:
-                            db.close()
-                        except Exception:
-                            pass
+                    if db is not None:
+                        release_db_connection(db)
                     db = None
 
             zone_data = self.fetch_json(
@@ -673,7 +670,7 @@ class VicPlanAdapter(BaseAdapter):
             # Cache write-through (best-effort, non-blocking)
             try:
                 if db is None:
-                    db = get_db_connection()
+                    db = acquire_db_connection()
                 store_vic_plan_data(
                     db,
                     lat=lat,
@@ -705,11 +702,8 @@ class VicPlanAdapter(BaseAdapter):
                 "constraint_summary":          None,
             }
         finally:
-            if db:
-                try:
-                    db.close()
-                except Exception:
-                    pass
+            if db is not None:
+                release_db_connection(db)
 
     # ── Private helpers ───────────────────────────────────────────────────────
 

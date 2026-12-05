@@ -22,11 +22,34 @@ class Settings(BaseSettings):
     LLM_MAX_RPM: int = Field(default=60, ge=1)
     LLM_DAILY_QUOTA: int = Field(default=100000, ge=1)
 
-    # Maximum completion tokens requested from the provider. Reasoning models
-    # (e.g. glm-5.4) count their reasoning_tokens against this budget: a full
-    # report needs ~10-12k tokens of thinking plus ~3k tokens of JSON, so a
-    # low value truncates the response mid-object and fails validation.
-    LLM_MAX_OUTPUT_TOKENS: int = Field(default=32000, ge=1)
+    # Maximum completion tokens requested from the provider.
+    #
+    # Derived, not guessed: LLM_MAX_OUTPUT_TOKENS = ceil(1.5 × p99 of observed
+    # completion_tokens), floor 8,000. Truncation is a non-retryable FAILED
+    # (PROVIDER_TRUNCATED), so a budget set too low converts a slow report into
+    # a permanently failed one. See docs/runbooks/pipeline-baseline.md §4.
+    LLM_MAX_OUTPUT_TOKENS: int = Field(default=8000, ge=1)
+
+    # Ask an OpenAI-compatible endpoint for a JSON object response. Ships OFF:
+    # the plan does not verify the endpoint live, and an unsupported
+    # response_format is a hard request error. Pydantic validation and the
+    # one-shot repair loop remain the correctness gate either way.
+    LLM_JSON_MODE: bool = False
+
+    # In-process attempts for transient provider errors (429/5xx) before the
+    # task falls back to a Celery retry. Kept low so a persistent outage cannot
+    # triple spend.
+    LLM_PROVIDER_MAX_ATTEMPTS: int = Field(default=2, ge=1)
+
+    # ── Backpressure ─────────────────────────────────────────────────────
+    # The monthly state refresh pauses while either ingestion queue is deeper
+    # than this. Prevents a 100k-property refresh from flooding the queue.
+    REFRESH_MAX_QUEUE_DEPTH: int = Field(default=5000, ge=1)
+
+    # ── Database pool ────────────────────────────────────────────────────
+    # Process-local psycopg2 pool size. Deliberately not derived from worker
+    # concurrency: the LLM worker has no WORKER_CONCURRENCY setting.
+    DB_POOL_MAX_CONN: int = Field(default=5, ge=1)
 
     # ── OpenAI (standard) ───────────────────────────────────────────────
     # Use the official OpenAI REST API with a single set of env vars.

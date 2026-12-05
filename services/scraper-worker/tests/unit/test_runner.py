@@ -4,7 +4,14 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
 
-from app.adapters.runner import merge_adapter_results, run_adapters_parallel
+from app.adapters.national.abs_census import AbsCensusAdapter
+from app.adapters.national.nbnco import NbnCoAdapter
+from app.adapters.runner import (
+    active_national_adapters,
+    merge_adapter_results,
+    run_adapters_parallel,
+)
+from app.config import settings
 
 
 class TestMergeAdapterResults:
@@ -173,3 +180,55 @@ class TestRunAdaptersParallel:
         )
         # Should still get state adapter results
         assert isinstance(results, list)
+
+
+class TestNbnAdapterGate:
+    """The NBN adapter is registered but must not run by default."""
+
+    def test_excluded_by_default(self, monkeypatch):
+        monkeypatch.setattr(settings, "ENABLE_NBN_ADAPTER", False)
+        active = active_national_adapters()
+        assert NbnCoAdapter not in active
+        assert AbsCensusAdapter in active
+
+    def test_included_when_enabled(self, monkeypatch):
+        monkeypatch.setattr(settings, "ENABLE_NBN_ADAPTER", True)
+        assert NbnCoAdapter in active_national_adapters()
+
+    def test_default_task_list_does_not_run_nbn(self, monkeypatch):
+        """The dispatched adapter set, not just the helper, excludes NBN."""
+        monkeypatch.setattr(settings, "ENABLE_NBN_ADAPTER", False)
+
+        called: list[str] = []
+
+        def _record(name):
+            def _scrape(self, job):  # noqa: ARG001
+                called.append(name)
+                return {}
+            return _scrape
+
+        with patch.object(AbsCensusAdapter, "scrape", _record("abs")), patch.object(
+            NbnCoAdapter, "scrape", _record("nbn")
+        ):
+            run_adapters_parallel(job={"state": "VIC"}, council_config=None, state="VIC")
+
+        assert "abs" in called
+        assert "nbn" not in called
+
+    def test_nbn_runs_when_enabled(self, monkeypatch):
+        monkeypatch.setattr(settings, "ENABLE_NBN_ADAPTER", True)
+
+        called: list[str] = []
+
+        def _record(name):
+            def _scrape(self, job):  # noqa: ARG001
+                called.append(name)
+                return {}
+            return _scrape
+
+        with patch.object(AbsCensusAdapter, "scrape", _record("abs")), patch.object(
+            NbnCoAdapter, "scrape", _record("nbn")
+        ):
+            run_adapters_parallel(job={"state": "VIC"}, council_config=None, state="VIC")
+
+        assert "nbn" in called

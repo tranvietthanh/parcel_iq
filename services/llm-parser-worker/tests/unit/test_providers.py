@@ -80,13 +80,15 @@ class TestProviderConfig:
         s = Settings(LLM_MAX_RPM=1)
         assert s.LLM_MAX_RPM == 1
 
-    def test_llm_max_output_tokens_defaults_high_enough_for_reasoning(self) -> None:
-        """LLM_MAX_OUTPUT_TOKENS must leave room for reasoning + JSON body.
+    def test_llm_max_output_tokens_defaults_to_the_derived_floor(self) -> None:
+        """The default budget is the plan's floor until the p99 baseline exists.
 
-        glm-5.4 spends ~10-12k tokens reasoning before emitting ~3k tokens of
-        JSON, so a 3000-token budget truncates every report.
+        The real budget is derived as ceil(1.5 × p99 completion_tokens), floor
+        8,000 (see docs/runbooks/pipeline-baseline.md). A budget that is too low
+        turns a slow report into a permanently FAILED one (PROVIDER_TRUNCATED),
+        so the floor is deliberately not lower than 8,000.
         """
-        assert Settings().LLM_MAX_OUTPUT_TOKENS == 32000
+        assert Settings().LLM_MAX_OUTPUT_TOKENS == 8000
 
         with pytest.raises(ValidationError):
             Settings(LLM_MAX_OUTPUT_TOKENS=0)

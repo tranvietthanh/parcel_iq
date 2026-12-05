@@ -1,0 +1,848 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Architecture review — OZ Property Report (parcel_iq)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script type="module">
+      import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
+      mermaid.initialize({ startOnLoad: true, theme: "neutral", securityLevel: "loose", flowchart: { curve: "basis" } });
+    </script>
+    <style>
+      .seam { stroke-dasharray: 4 4; }
+      .leak { stroke: #dc2626; }
+      .deep { background: linear-gradient(135deg, #0f172a, #1e293b); }
+      .modlabel { font-size: 0.65rem; letter-spacing: 0.08em; text-transform: uppercase; }
+      .band { border-left-width: 4px; }
+      pre.mermaid { background: transparent; text-align: center; }
+      .card-anchor { scroll-margin-top: 1.5rem; }
+      code { font-variant-ligatures: none; }
+    </style>
+  </head>
+  <body class="bg-stone-50 text-slate-900 font-sans antialiased">
+    <main class="max-w-5xl mx-auto px-6 py-12 space-y-12">
+
+      <!-- ── Header ─────────────────────────────────────────────────────── -->
+      <header class="border-b border-slate-300 pb-6">
+        <p class="modlabel text-slate-500 mb-2">Architecture review</p>
+        <h1 class="font-serif text-4xl text-slate-900">OZ Property Report</h1>
+        <p class="text-sm text-slate-500 mt-2 font-mono">parcel_iq · 2026-11-25 · working tree @ f359005 + uncommitted edits</p>
+        <p class="text-sm text-slate-600 mt-4 max-w-3xl">
+          Weighted to the hot spots of the last 12 commits: the LLM parse task, the report delivery path,
+          the PDF renderer, and configuration. Eight deepenings, ranked.
+        </p>
+        <div class="mt-5 flex flex-wrap gap-x-6 gap-y-2 text-xs text-slate-600">
+          <span class="flex items-center gap-2"><span class="inline-block w-5 h-3 border border-slate-500 bg-white"></span> module</span>
+          <span class="flex items-center gap-2"><svg width="26" height="8"><line x1="0" y1="4" x2="26" y2="4" stroke="#475569" stroke-width="1.5" class="seam"/></svg> seam</span>
+          <span class="flex items-center gap-2"><svg width="26" height="8"><line x1="0" y1="4" x2="26" y2="4" stroke="#dc2626" stroke-width="2"/></svg> leakage</span>
+          <span class="flex items-center gap-2"><span class="inline-block w-5 h-3 deep rounded-sm"></span> deep module</span>
+          <span class="flex items-center gap-2"><span class="inline-block w-3 h-3 rounded-full bg-emerald-500"></span> Strong</span>
+          <span class="flex items-center gap-2"><span class="inline-block w-3 h-3 rounded-full bg-amber-500"></span> Worth exploring</span>
+        </div>
+      </header>
+
+      <section id="candidates" class="space-y-10">
+
+        <!-- ══ C1 ══════════════════════════════════════════════════════════ -->
+        <article id="c1" class="card-anchor bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-5">
+          <div class="flex items-start justify-between gap-4 flex-wrap">
+            <h2 class="font-serif text-2xl">1 · Give the report document a typed seam</h2>
+            <div class="flex gap-2 shrink-0">
+              <span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800">Strong</span>
+              <span class="text-xs px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 font-mono">in-process</span>
+            </div>
+          </div>
+
+          <div class="font-mono text-xs text-slate-600 leading-relaxed bg-stone-50 rounded-lg p-3 border border-slate-100">
+            shared/py-types/parceliq_types/llm_output.py <span class="text-slate-400">(201)</span> ·
+            scraped_data.py <span class="text-slate-400">(42, 0 importers)</span><br/>
+            services/public-api/app/schemas/property.py:10-31 ·
+            app/routers/properties.py:491-730 · app/routers/saved.py:16,100-125<br/>
+            services/admin-backend/app/routers/reports.py:139-178 ·
+            apps/public-web/types/index.ts:92-109<br/>
+            apps/public-web/components/property/PropertyDetail.tsx · PropertySeoContent.tsx ·
+            shared/pdf-renderer/pdf_renderer/{full,lite}_report.py
+          </div>
+
+          <!-- Before / After -->
+          <div class="grid md:grid-cols-2 gap-4">
+            <div class="rounded-lg border border-slate-200 bg-stone-50 p-4">
+              <p class="modlabel text-slate-500 mb-3">Before — one untyped dict, four guessing readers</p>
+              <div class="border border-slate-400 bg-white rounded px-3 py-2 text-center">
+                <p class="modlabel text-slate-700">llm_parsed_insights · raw JSONB</p>
+                <p class="text-[0.65rem] text-slate-500 font-mono mt-1">dict | str | None</p>
+              </div>
+              <svg viewBox="0 0 300 34" class="w-full h-9">
+                <line x1="150" y1="0" x2="40" y2="30" stroke="#dc2626" stroke-width="1.5"/>
+                <line x1="150" y1="0" x2="115" y2="30" stroke="#dc2626" stroke-width="1.5"/>
+                <line x1="150" y1="0" x2="190" y2="30" stroke="#dc2626" stroke-width="1.5"/>
+                <line x1="150" y1="0" x2="262" y2="30" stroke="#dc2626" stroke-width="1.5"/>
+              </svg>
+              <div class="grid grid-cols-4 gap-1.5">
+                <div class="border border-red-300 bg-red-50 rounded p-1.5 text-center">
+                  <p class="modlabel text-slate-700">API</p>
+                  <p class="text-[0.6rem] text-red-700 font-mono">180 ln projection</p>
+                </div>
+                <div class="border border-red-300 bg-red-50 rounded p-1.5 text-center">
+                  <p class="modlabel text-slate-700">Web panel</p>
+                  <p class="text-[0.6rem] text-red-700 font-mono">54 guards</p>
+                </div>
+                <div class="border border-red-300 bg-red-50 rounded p-1.5 text-center">
+                  <p class="modlabel text-slate-700">SEO</p>
+                  <p class="text-[0.6rem] text-red-700 font-mono">43 guards</p>
+                </div>
+                <div class="border border-red-300 bg-red-50 rounded p-1.5 text-center">
+                  <p class="modlabel text-slate-700">PDF</p>
+                  <p class="text-[0.6rem] text-red-700 font-mono">_esc + coerce</p>
+                </div>
+              </div>
+              <p class="text-[0.65rem] text-slate-500 mt-3">Each reader re-derives shape. <code class="font-mono">LlmOutput</code> exists but only its writer imports it.</p>
+            </div>
+
+            <div class="rounded-lg border border-slate-200 bg-stone-50 p-4">
+              <p class="modlabel text-slate-500 mb-3">After — the document is the interface</p>
+              <div class="deep rounded px-3 py-4 text-center">
+                <p class="modlabel text-emerald-300">Report document module</p>
+                <p class="text-[0.65rem] text-slate-300 font-mono mt-1">parse · validate · project sections</p>
+                <p class="text-[0.6rem] text-slate-400 mt-2">LlmOutput + ScrapedPropertyData, used by every reader</p>
+              </div>
+              <svg viewBox="0 0 300 30" class="w-full h-8">
+                <line x1="150" y1="0" x2="40" y2="26" stroke="#475569" stroke-width="1.5" class="seam"/>
+                <line x1="150" y1="0" x2="115" y2="26" stroke="#475569" stroke-width="1.5" class="seam"/>
+                <line x1="150" y1="0" x2="190" y2="26" stroke="#475569" stroke-width="1.5" class="seam"/>
+                <line x1="150" y1="0" x2="262" y2="26" stroke="#475569" stroke-width="1.5" class="seam"/>
+              </svg>
+              <div class="grid grid-cols-4 gap-1.5">
+                <div class="border border-slate-300 bg-white rounded p-1.5 text-center"><p class="modlabel text-slate-700">API</p><p class="text-[0.6rem] text-emerald-700 font-mono">serve</p></div>
+                <div class="border border-slate-300 bg-white rounded p-1.5 text-center"><p class="modlabel text-slate-700">Web panel</p><p class="text-[0.6rem] text-emerald-700 font-mono">render</p></div>
+                <div class="border border-slate-300 bg-white rounded p-1.5 text-center"><p class="modlabel text-slate-700">SEO</p><p class="text-[0.6rem] text-emerald-700 font-mono">render</p></div>
+                <div class="border border-slate-300 bg-white rounded p-1.5 text-center"><p class="modlabel text-slate-700">PDF</p><p class="text-[0.6rem] text-emerald-700 font-mono">render</p></div>
+              </div>
+              <p class="text-[0.65rem] text-slate-500 mt-3">Shape decided once. Readers hold types, not guesses.</p>
+            </div>
+          </div>
+
+          <!-- Evidence strip: the natural experiment -->
+          <div class="rounded-lg border border-slate-200 p-4">
+            <p class="modlabel text-slate-500 mb-3">Evidence already in the repo — sections that got types lost their guards</p>
+            <div class="space-y-2">
+              <div class="flex items-center gap-3">
+                <span class="text-xs font-mono w-56 shrink-0 text-slate-600">4 typed sections · 567 ln</span>
+                <div class="flex-1 bg-stone-100 rounded h-4 overflow-hidden"><div class="h-4 bg-emerald-500" style="width:3%"></div></div>
+                <span class="text-xs font-mono w-16 text-right text-emerald-700">3</span>
+              </div>
+              <div class="flex items-center gap-3">
+                <span class="text-xs font-mono w-56 shrink-0 text-slate-600">2 untyped renderers · 1092 ln</span>
+                <div class="flex-1 bg-stone-100 rounded h-4 overflow-hidden"><div class="h-4 bg-red-500" style="width:100%"></div></div>
+                <span class="text-xs font-mono w-16 text-right text-red-700">97</span>
+              </div>
+            </div>
+            <p class="text-[0.65rem] text-slate-500 mt-2">Count of <code class="font-mono">??</code>, <code class="font-mono">String(</code>, <code class="font-mono">asRecord/asList</code>, <code class="font-mono">Array.isArray</code>. Narrative / Trend / ROI / Infrastructure were typed in the parity commit; the older five sections are still <code class="font-mono">Record&lt;string, unknown&gt;</code>.</p>
+          </div>
+
+          <div class="grid sm:grid-cols-2 gap-x-8 gap-y-3 text-sm">
+            <p><span class="font-semibold">Problem.</span> The report document crosses four readers as an untyped dict, so each one re-derives its shape.</p>
+            <p><span class="font-semibold">Solution.</span> Make the shared models the seam: validate once on read, project typed sections, derive the TS types from them.</p>
+          </div>
+
+          <ul class="grid sm:grid-cols-2 gap-x-8 gap-y-1 text-sm text-slate-700 list-disc list-inside">
+            <li>locality: shape decided in one module</li>
+            <li>leverage: one model, four readers</li>
+            <li>~97 client guards become unnecessary</li>
+            <li>interface is the test surface</li>
+            <li>silent shape mismatches become errors</li>
+            <li>matches documented architecture §15</li>
+          </ul>
+
+          <div class="text-xs bg-stone-100 border-l-4 border-slate-400 rounded-r p-3 text-slate-700">
+            <span class="font-semibold">Not a new direction.</span> <code class="font-mono">docs/01-system-architecture.md:472</code> already claims public-api and admin-backend read these models. Neither imports them. <code class="font-mono">ScrapedPropertyData</code> has zero importers anywhere.
+          </div>
+        </article>
+
+        <!-- ══ C2 ══════════════════════════════════════════════════════════ -->
+        <article id="c2" class="card-anchor bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-5">
+          <div class="flex items-start justify-between gap-4 flex-wrap">
+            <h2 class="font-serif text-2xl">2 · Give the report lifecycle one module</h2>
+            <div class="flex gap-2 shrink-0">
+              <span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800">Strong</span>
+              <span class="text-xs px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 font-mono">ports &amp; adapters</span>
+            </div>
+          </div>
+
+          <div class="font-mono text-xs text-slate-600 leading-relaxed bg-stone-50 rounded-lg p-3 border border-slate-100">
+            services/public-api/app/routers/properties.py:442-461 ·
+            services/admin-backend/app/routers/properties.py:427-430<br/>
+            services/scraper-worker/app/services/db.py:52-124 ·
+            services/llm-parser-worker/app/tasks.py:122,173-190,246,265,296,313,457<br/>
+            services/llm-parser-worker/app/tasks.py:404-475 <span class="text-slate-400">(check_dlq)</span> ·
+            app/celery_app.py:44-47 · shared/db-migrations/versions/005,020,023
+          </div>
+
+          <div class="grid md:grid-cols-2 gap-4">
+            <div class="rounded-lg border border-slate-200 bg-white p-4">
+              <p class="modlabel text-slate-500 mb-2">Before — four services write the state machine by hand</p>
+              <pre class="mermaid">
+flowchart TD
+  PA["public-api<br/>QUEUING upsert"] --> DB[("property_reports.status")]
+  AB["admin-backend<br/>QUEUING upsert"] --> DB
+  SW["scraper-worker<br/>PROCESSING · FAILED"] --> DB
+  LW["llm-parser-worker<br/>PROCESSING · READY · FAILED x5"] --> DB
+  DB -. "retry_count never reset" .-> LW
+  classDef leak stroke:#dc2626,stroke-width:2px,color:#dc2626;
+  class PA,AB,SW,LW leak
+              </pre>
+              <p class="text-[0.65rem] text-slate-500 mt-2">11 transition sites. The two QUEUING upserts clear different columns.</p>
+            </div>
+            <div class="rounded-lg border border-slate-200 bg-white p-4">
+              <p class="modlabel text-slate-500 mb-2">After — one module owns the transitions</p>
+              <pre class="mermaid">
+flowchart TD
+  PA2["public-api"] --> LM
+  AB2["admin-backend"] --> LM
+  SW2["scraper-worker"] --> LM
+  LW2["llm-parser-worker"] --> LM
+  LM["Report lifecycle module<br/>queue · start · ready · fail · recover"] --> DB2[("property_reports")]
+  style LM fill:#0f172a,color:#fff,stroke:#0f172a
+              </pre>
+              <p class="text-[0.65rem] text-slate-500 mt-2">Callers name an event; the module owns the SQL, the guards and the counter.</p>
+            </div>
+          </div>
+
+          <!-- The collision, hand-built timeline -->
+          <div class="rounded-lg border border-red-200 bg-red-50 p-4">
+            <p class="modlabel text-red-700 mb-3">Why this is urgent — two recovery mechanisms fight each other</p>
+            <div class="space-y-2 text-xs">
+              <div class="flex items-center gap-3">
+                <span class="font-mono w-40 shrink-0 text-slate-700">quota retry</span>
+                <div class="flex-1 relative h-5 bg-white rounded border border-red-200">
+                  <div class="absolute inset-y-0 left-0 bg-slate-300 rounded-l" style="width:100%"></div>
+                  <span class="absolute inset-0 flex items-center justify-center font-mono text-[0.6rem] text-slate-700">countdown up to 24 h · status stays PROCESSING</span>
+                </div>
+              </div>
+              <div class="flex items-center gap-3">
+                <span class="font-mono w-40 shrink-0 text-slate-700">check_dlq / 15 min</span>
+                <div class="flex-1 relative h-5 bg-white rounded border border-red-200">
+                  <div class="absolute inset-y-0 left-0 bg-red-400 rounded-l" style="width:8%"></div>
+                  <span class="absolute inset-y-0 flex items-center font-mono text-[0.6rem] text-red-800" style="left:9.5%">re-dispatches at 10 min stale · retry_count 1→5</span>
+                </div>
+              </div>
+              <div class="flex items-center gap-3">
+                <span class="font-mono w-40 shrink-0 text-slate-700">~75 min</span>
+                <div class="flex-1 relative h-5 bg-white rounded border border-red-200">
+                  <span class="absolute inset-0 flex items-center pl-2 font-mono text-[0.6rem] text-red-800">marked FAILED "Exhausted DLQ retries"</span>
+                </div>
+              </div>
+              <div class="flex items-center gap-3">
+                <span class="font-mono w-40 shrink-0 text-slate-700">at UTC midnight</span>
+                <div class="flex-1 relative h-5 bg-white rounded border border-red-200">
+                  <span class="absolute inset-0 flex items-center pl-2 font-mono text-[0.6rem] text-red-800">~6 queued copies each make a paid LLM call and can each email</span>
+                </div>
+              </div>
+            </div>
+            <p class="text-[0.65rem] text-red-800 mt-3">The touch at <code class="font-mono">tasks.py:280-285</code> buys 10 minutes; the countdown is up to 24 hours. Verified by reading, not executed.</p>
+          </div>
+
+          <div class="grid sm:grid-cols-2 gap-x-8 gap-y-3 text-sm">
+            <p><span class="font-semibold">Problem.</span> A four-state lifecycle is enacted by 11 hand-written SQL sites in four services, with no module owning it.</p>
+            <p><span class="font-semibold">Solution.</span> One lifecycle module behind a small interface of named events; recovery and retry policy live inside it.</p>
+          </div>
+
+          <ul class="grid sm:grid-cols-2 gap-x-8 gap-y-1 text-sm text-slate-700 list-disc list-inside">
+            <li>locality: one place for status rules</li>
+            <li>recovery and retry stop colliding</li>
+            <li>retry_count reset becomes possible</li>
+            <li>tests assert transitions, not SQL text</li>
+            <li>two divergent upserts become one</li>
+            <li>deletion test: complexity reappears ×4</li>
+          </ul>
+
+          <div class="text-xs bg-amber-50 border-l-4 border-amber-400 rounded-r p-3 text-amber-900">
+            <span class="font-semibold">Respects a later decision.</span> Migration <code class="font-mono">020_single_report_per_property</code> supersedes the spec's "retain the old FAILED row". Keep one row per property; the candidate is about who writes it, not the cardinality.
+          </div>
+        </article>
+
+        <!-- ══ C3 ══════════════════════════════════════════════════════════ -->
+        <article id="c3" class="card-anchor bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-5">
+          <div class="flex items-start justify-between gap-4 flex-wrap">
+            <h2 class="font-serif text-2xl">3 · Type the provider seam's error contract</h2>
+            <div class="flex gap-2 shrink-0">
+              <span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800">Worth exploring</span>
+              <span class="text-xs px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 font-mono">mock</span>
+            </div>
+          </div>
+
+          <div class="font-mono text-xs text-slate-600 leading-relaxed bg-stone-50 rounded-lg p-3 border border-slate-100">
+            services/llm-parser-worker/app/services/providers/base.py:13-21 ·
+            openai_provider.py <span class="text-slate-400">(108)</span> · anthropic_provider.py <span class="text-slate-400">(82)</span> · google_provider.py <span class="text-slate-400">(91)</span><br/>
+            app/tasks.py:232,258,277 <span class="text-slate-400">(substring classifier)</span>
+          </div>
+
+          <div class="grid md:grid-cols-2 gap-4">
+            <div class="rounded-lg border border-slate-200 bg-stone-50 p-4">
+              <p class="modlabel text-slate-500 mb-3">Before — the contract is a string prefix</p>
+              <div class="space-y-1.5">
+                <div class="border border-red-300 bg-white rounded px-2 py-1.5 flex justify-between items-center">
+                  <span class="modlabel text-slate-700">openai</span><span class="text-[0.6rem] font-mono text-red-600">plumbing + "No choices returned"</span>
+                </div>
+                <div class="border border-red-300 bg-white rounded px-2 py-1.5 flex justify-between items-center">
+                  <span class="modlabel text-slate-700">anthropic</span><span class="text-[0.6rem] font-mono text-red-600">plumbing + PROVIDER_*</span>
+                </div>
+                <div class="border border-red-300 bg-white rounded px-2 py-1.5 flex justify-between items-center">
+                  <span class="modlabel text-slate-700">google</span><span class="text-[0.6rem] font-mono text-red-600">plumbing + PROVIDER_*</span>
+                </div>
+              </div>
+              <svg viewBox="0 0 300 26" class="w-full h-7">
+                <line x1="150" y1="0" x2="150" y2="22" stroke="#dc2626" stroke-width="2"/>
+                <path d="M145 16 L150 24 L155 16" fill="#dc2626"/>
+                <text x="158" y="14" font-size="8" fill="#dc2626" font-family="monospace">message strings</text>
+              </svg>
+              <div class="border-2 border-red-400 bg-red-50 rounded px-2 py-2 text-center">
+                <p class="modlabel text-red-700">tasks.py classifier</p>
+                <p class="text-[0.6rem] font-mono text-red-800 mt-1">"RATE_LIMIT" · "429" · "PROVIDER_TRUNCATED" …</p>
+              </div>
+              <p class="text-[0.65rem] text-slate-500 mt-2">Adapters pick strings to satisfy the classifier; the classifier encodes per-provider semantics. Leak runs both ways.</p>
+            </div>
+
+            <div class="rounded-lg border border-slate-200 bg-stone-50 p-4">
+              <p class="modlabel text-slate-500 mb-3">After — errors are part of the interface</p>
+              <div class="deep rounded px-3 py-3 text-center">
+                <p class="modlabel text-emerald-300">LlmProvider base</p>
+                <p class="text-[0.6rem] text-slate-300 font-mono mt-1">post · timeout · status · decode · usage</p>
+                <p class="text-[0.6rem] text-slate-400 mt-1">raises RateLimited · Truncated · NoContent · Blocked</p>
+              </div>
+              <svg viewBox="0 0 300 22" class="w-full h-6">
+                <line x1="150" y1="0" x2="150" y2="18" stroke="#475569" stroke-width="1.5" class="seam"/>
+              </svg>
+              <div class="grid grid-cols-3 gap-1.5">
+                <div class="border border-slate-300 bg-white rounded p-1.5 text-center"><p class="modlabel text-slate-700">openai</p><p class="text-[0.6rem] text-slate-500 font-mono">~15 ln</p></div>
+                <div class="border border-slate-300 bg-white rounded p-1.5 text-center"><p class="modlabel text-slate-700">anthropic</p><p class="text-[0.6rem] text-slate-500 font-mono">~15 ln</p></div>
+                <div class="border border-slate-300 bg-white rounded p-1.5 text-center"><p class="modlabel text-slate-700">google</p><p class="text-[0.6rem] text-slate-500 font-mono">~15 ln</p></div>
+              </div>
+              <div class="border border-slate-300 bg-white rounded px-2 py-1.5 text-center mt-2">
+                <p class="text-[0.6rem] font-mono text-slate-600">task matches exception types, not substrings</p>
+              </div>
+              <p class="text-[0.65rem] text-slate-500 mt-2">Three adapters already justify the seam. The plumbing does not need to be copied three times.</p>
+            </div>
+          </div>
+
+          <div class="rounded-lg border border-slate-200 p-3 text-xs text-slate-600 font-mono">
+            Drift found: <span class="text-red-600">max_tokens</span> default 32000 (base, openai) vs 8192 (anthropic, google) ·
+            auth on session (openai) vs per-request headers (others) ·
+            empty result coded <span class="text-red-600">PROVIDER_NO_CANDIDATES</span> (google) vs uncoded (openai) ·
+            <span class="text-red-600">temperature</span> never passed at any call site
+          </div>
+
+          <div class="grid sm:grid-cols-2 gap-x-8 gap-y-3 text-sm">
+            <p><span class="font-semibold">Problem.</span> The interface documents no error modes, so the real contract is a set of message prefixes shared by hand.</p>
+            <p><span class="font-semibold">Solution.</span> Declare typed errors on the base, move the repeated HTTP plumbing into it, leave only what varies per adapter.</p>
+          </div>
+
+          <ul class="grid sm:grid-cols-2 gap-x-8 gap-y-1 text-sm text-slate-700 list-disc list-inside">
+            <li>interface shrinks; base absorbs plumbing</li>
+            <li>"429" false positive becomes impossible</li>
+            <li>retryable vs terminal decided once</li>
+            <li>20 adapter tests keep their seam</li>
+            <li>429 / 5xx / timeout become testable</li>
+            <li>locality: one place for HTTP policy</li>
+          </ul>
+        </article>
+
+        <!-- ══ C4 ══════════════════════════════════════════════════════════ -->
+        <article id="c4" class="card-anchor bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-5">
+          <div class="flex items-start justify-between gap-4 flex-wrap">
+            <h2 class="font-serif text-2xl">4 · Make the LLM budget one interface</h2>
+            <div class="flex gap-2 shrink-0">
+              <span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800">Worth exploring</span>
+              <span class="text-xs px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 font-mono">ports &amp; adapters</span>
+            </div>
+          </div>
+
+          <div class="font-mono text-xs text-slate-600 leading-relaxed bg-stone-50 rounded-lg p-3 border border-slate-100">
+            services/llm-parser-worker/app/services/rate_limiter.py <span class="text-slate-400">(119)</span> · app/tasks.py:142-152<br/>
+            services/scraper-worker/app/services/scraper_rate_limiter.py:27-63 · app/adapters/base.py:60-66<br/>
+            services/admin-backend/app/routers/stats.py:24-37 · app/config.py:43
+          </div>
+
+          <div class="grid md:grid-cols-2 gap-4">
+            <div class="rounded-lg border border-slate-200 bg-white p-4">
+              <p class="modlabel text-slate-500 mb-2">Before — the protocol lives in the caller</p>
+              <pre class="mermaid">
+sequenceDiagram
+  participant T as tasks.py
+  participant R as rate_limiter
+  participant P as provider
+  participant A as admin-backend
+  T->>R: is_daily_quota_exhausted()
+  T->>R: wait_for_token()
+  T->>P: generate_json()
+  T->>R: record_llm_request()
+  Note over T,R: order + "only after success"<br/>are caller obligations
+  A->>R: GET "llm:daily_count:{today}"
+  Note over A,R: key name copied by hand
+              </pre>
+            </div>
+            <div class="rounded-lg border border-slate-200 bg-stone-50 p-4">
+              <p class="modlabel text-slate-500 mb-3">After — one call, obligations internal</p>
+              <div class="deep rounded px-3 py-5 text-center">
+                <p class="modlabel text-emerald-300">LLM budget module</p>
+                <p class="text-[0.65rem] text-slate-300 font-mono mt-2">with budget(): call(provider)</p>
+                <p class="text-[0.6rem] text-slate-400 mt-2">quota · token bucket · record · usage()</p>
+              </div>
+              <div class="mt-3 space-y-1.5 text-[0.65rem] font-mono">
+                <div class="border border-slate-300 bg-white rounded px-2 py-1.5 flex justify-between"><span class="text-slate-600">llm worker</span><span class="text-emerald-700">with budget()</span></div>
+                <div class="border border-slate-300 bg-white rounded px-2 py-1.5 flex justify-between"><span class="text-slate-600">admin dashboard</span><span class="text-emerald-700">budget.usage()</span></div>
+                <div class="border border-slate-300 bg-white rounded px-2 py-1.5 flex justify-between"><span class="text-slate-600">scraper bucket</span><span class="text-slate-500">same module, other key</span></div>
+              </div>
+              <p class="text-[0.65rem] text-slate-500 mt-3">Ordering can no longer be got wrong at a call site, because there is no ordering to get wrong.</p>
+            </div>
+          </div>
+
+          <div class="grid sm:grid-cols-2 gap-x-8 gap-y-3 text-sm">
+            <p><span class="font-semibold">Problem.</span> Four functions whose correct order is documented only in a docstring and enforced only by the caller.</p>
+            <p><span class="font-semibold">Solution.</span> One interface that reserves, calls and records; expose usage so admin-backend stops reading Redis keys by hand.</p>
+          </div>
+
+          <ul class="grid sm:grid-cols-2 gap-x-8 gap-y-1 text-sm text-slate-700 list-disc list-inside">
+            <li>interface is the test surface</li>
+            <li>token bucket written once, not twice</li>
+            <li>admin stops coupling to a key name</li>
+            <li>one failure policy, not three</li>
+            <li>call-order tests become behaviour tests</li>
+            <li>leverage: one module, three callers</li>
+          </ul>
+
+          <div class="text-xs bg-amber-50 border-l-4 border-amber-400 rounded-r p-3 text-amber-900 space-y-1">
+            <p><span class="font-semibold">Decide first:</span> at the defaults the quota is unreachable — 60 RPM × 1440 min = 86,400 &lt; <code class="font-mono">LLM_DAILY_QUOTA=100000</code>. Deepening an inert guard is wasted unless the quota is meant to bind.</p>
+            <p><span class="font-semibold">Respect:</span> the dual-emit <code class="font-mono">llm_quota</code>/<code class="font-mono">gemini_quota</code> window from the ingestion plan is deliberate; keep it until the window closes.</p>
+          </div>
+        </article>
+
+        <!-- ══ C5 ══════════════════════════════════════════════════════════ -->
+        <article id="c5" class="card-anchor bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-5">
+          <div class="flex items-start justify-between gap-4 flex-wrap">
+            <h2 class="font-serif text-2xl">5 · Collapse the report PDF protocol into one module</h2>
+            <div class="flex gap-2 shrink-0">
+              <span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800">Strong</span>
+              <span class="text-xs px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 font-mono">local-substitutable</span>
+            </div>
+          </div>
+
+          <div class="font-mono text-xs text-slate-600 leading-relaxed bg-stone-50 rounded-lg p-3 border border-slate-100">
+            shared/pdf-renderer/pdf_renderer/full_report.py <span class="text-slate-400">(1471)</span> · lite_report.py <span class="text-slate-400">(415)</span> · storage.py <span class="text-slate-400">(85)</span><br/>
+            services/public-api/app/routers/properties.py:132-147,280-306 ·
+            services/admin-backend/app/routers/reports.py:146-195<br/>
+            services/admin-backend/app/services/report_pdf_storage.py <span class="text-slate-400">(24-line re-export)</span>
+          </div>
+
+          <!-- Cross-section -->
+          <div class="grid md:grid-cols-2 gap-4">
+            <div class="rounded-lg border border-slate-200 bg-stone-50 p-4">
+              <p class="modlabel text-slate-500 mb-3">Before — three call sites, same five steps</p>
+              <div class="grid grid-cols-3 gap-2">
+                <div class="space-y-1">
+                  <p class="modlabel text-center text-slate-600 mb-1">api · lite</p>
+                  <div class="band border-slate-400 bg-white h-8 flex items-center justify-center text-[0.6rem] font-mono text-slate-600">key</div>
+                  <div class="band border-slate-400 bg-white h-8 flex items-center justify-center text-[0.6rem] font-mono text-slate-600">exists</div>
+                  <div class="band border-slate-400 bg-white h-8 flex items-center justify-center text-[0.6rem] font-mono text-slate-600">render</div>
+                  <div class="band border-slate-400 bg-white h-8 flex items-center justify-center text-[0.6rem] font-mono text-slate-600">put</div>
+                  <div class="band border-red-400 bg-red-50 h-8 flex items-center justify-center text-[0.6rem] font-mono text-red-700">coerce</div>
+                </div>
+                <div class="space-y-1">
+                  <p class="modlabel text-center text-slate-600 mb-1">api · full</p>
+                  <div class="band border-slate-400 bg-white h-8 flex items-center justify-center text-[0.6rem] font-mono text-slate-600">key</div>
+                  <div class="band border-slate-400 bg-white h-8 flex items-center justify-center text-[0.6rem] font-mono text-slate-600">exists</div>
+                  <div class="band border-slate-400 bg-white h-8 flex items-center justify-center text-[0.6rem] font-mono text-slate-600">render</div>
+                  <div class="band border-slate-400 bg-white h-8 flex items-center justify-center text-[0.6rem] font-mono text-slate-600">put</div>
+                  <div class="band border-red-400 bg-red-50 h-8 flex items-center justify-center text-[0.6rem] font-mono text-red-700">enrich</div>
+                </div>
+                <div class="space-y-1">
+                  <p class="modlabel text-center text-slate-600 mb-1">admin · pdf</p>
+                  <div class="band border-slate-400 bg-white h-8 flex items-center justify-center text-[0.6rem] font-mono text-slate-600">key</div>
+                  <div class="band border-slate-400 bg-white h-8 flex items-center justify-center text-[0.6rem] font-mono text-slate-600">exists</div>
+                  <div class="band border-slate-400 bg-white h-8 flex items-center justify-center text-[0.6rem] font-mono text-slate-600">render</div>
+                  <div class="band border-slate-400 bg-white h-8 flex items-center justify-center text-[0.6rem] font-mono text-slate-600">put</div>
+                  <div class="band border-red-400 bg-red-50 h-8 flex items-center justify-center text-[0.6rem] font-mono text-red-700">enrich</div>
+                </div>
+              </div>
+              <p class="text-[0.65rem] text-slate-500 mt-3">Enrichment with <code class="font-mono">_raw_demographics_time_series</code> and <code class="font-mono">_property_location</code> is copied verbatim between api and admin.</p>
+            </div>
+
+            <div class="rounded-lg border border-slate-200 bg-stone-50 p-4">
+              <p class="modlabel text-slate-500 mb-3">After — one deep module, three thin callers</p>
+              <div class="grid grid-cols-3 gap-2 mb-2">
+                <div class="border border-slate-300 bg-white rounded h-8 flex items-center justify-center modlabel text-slate-600">api lite</div>
+                <div class="border border-slate-300 bg-white rounded h-8 flex items-center justify-center modlabel text-slate-600">api full</div>
+                <div class="border border-slate-300 bg-white rounded h-8 flex items-center justify-center modlabel text-slate-600">admin</div>
+              </div>
+              <svg viewBox="0 0 300 20" class="w-full h-5">
+                <line x1="50" y1="0" x2="150" y2="16" stroke="#475569" stroke-width="1.5" class="seam"/>
+                <line x1="150" y1="0" x2="150" y2="16" stroke="#475569" stroke-width="1.5" class="seam"/>
+                <line x1="250" y1="0" x2="150" y2="16" stroke="#475569" stroke-width="1.5" class="seam"/>
+              </svg>
+              <div class="deep rounded p-3">
+                <p class="modlabel text-emerald-300 text-center">Report PDF module</p>
+                <p class="text-[0.6rem] text-slate-400 font-mono text-center mt-1">get_or_render(report_id, variant)</p>
+                <div class="mt-3 space-y-1 opacity-50">
+                  <div class="bg-slate-700 rounded h-5 flex items-center justify-center text-[0.55rem] font-mono text-slate-300">normalise · enrich · key · cache · render · escape · store</div>
+                </div>
+                <p class="text-[0.6rem] text-slate-400 text-center mt-2">one lite path · one escaping policy · one cache version</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid sm:grid-cols-3 gap-3 text-xs">
+            <div class="border border-red-200 bg-red-50 rounded p-3">
+              <p class="font-semibold text-red-800 mb-1">Escaping landed in one of two</p>
+              <p class="text-red-700 font-mono text-[0.65rem]">_esc: 17 uses in full_report, 0 in lite_report. Lite feeds raw values to Paragraph at :200, :220, :328.</p>
+            </div>
+            <div class="border border-red-200 bg-red-50 rounded p-3">
+              <p class="font-semibold text-red-800 mb-1">The production lite path is untested</p>
+              <p class="text-red-700 font-mono text-[0.65rem]">6 tests, none import generate_lite_pdf_bytes. The "lite" test exercises full_report's variant instead.</p>
+            </div>
+            <div class="border border-slate-200 bg-stone-50 rounded p-3">
+              <p class="font-semibold text-slate-700 mb-1">Scaffolding copied</p>
+              <p class="text-slate-600 font-mono text-[0.65rem]">14 colours, make_styles (diff: 13 of 92 lines), header/footer, doc template, divider, tables.</p>
+            </div>
+          </div>
+
+          <div class="grid sm:grid-cols-2 gap-x-8 gap-y-3 text-sm">
+            <p><span class="font-semibold">Problem.</span> The renderer's interface is a five-step cache protocol that three call sites re-implement, and "lite" has two implementations.</p>
+            <p><span class="font-semibold">Solution.</span> One module that takes a report and a variant and owns normalise, enrich, cache, render, escape and store.</p>
+          </div>
+
+          <ul class="grid sm:grid-cols-2 gap-x-8 gap-y-1 text-sm text-slate-700 list-disc list-inside">
+            <li>locality: escaping fixed once</li>
+            <li>one lite path, not two</li>
+            <li>cache version bump in one place</li>
+            <li>tests hit one interface</li>
+            <li>MinIO stand-in makes it testable</li>
+            <li>delete a 24-line re-export shim</li>
+          </ul>
+        </article>
+
+        <!-- ══ C6 ══════════════════════════════════════════════════════════ -->
+        <article id="c6" class="card-anchor bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-5">
+          <div class="flex items-start justify-between gap-4 flex-wrap">
+            <h2 class="font-serif text-2xl">6 · One full report download module on the web</h2>
+            <div class="flex gap-2 shrink-0">
+              <span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800">Strong</span>
+              <span class="text-xs px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 font-mono">in-process</span>
+            </div>
+          </div>
+
+          <div class="font-mono text-xs text-slate-600 leading-relaxed bg-stone-50 rounded-lg p-3 border border-slate-100">
+            apps/public-web/components/property/PropertyDetail.tsx <span class="text-slate-400">(854 ln · 12 useState · 5 useEffect)</span><br/>
+            apps/public-web/components/property/PropertyDownloadActions.tsx <span class="text-slate-400">(218 ln · 6 useState)</span> ·
+            PropertySeoContent.tsx:235 · components/map/SharedMapView.tsx:122<br/>
+            apps/public-web/lib/api.ts · lib/api-server.ts · app/my-properties/page.tsx:334-341
+          </div>
+
+          <div class="grid md:grid-cols-2 gap-4">
+            <div class="rounded-lg border border-slate-200 bg-stone-50 p-4">
+              <p class="modlabel text-slate-500 mb-3">Before — the same flow written twice</p>
+              <div class="grid grid-cols-2 gap-2 text-[0.6rem] font-mono">
+                <div>
+                  <p class="modlabel text-slate-600 mb-1 text-center">PropertyDetail</p>
+                  <div class="space-y-1">
+                    <div class="border border-slate-300 bg-white rounded px-1.5 py-1 text-slate-600">filename parser</div>
+                    <div class="border border-slate-300 bg-white rounded px-1.5 py-1 text-slate-600">turnstile consume</div>
+                    <div class="border border-slate-300 bg-white rounded px-1.5 py-1 text-slate-600">anon lite quota</div>
+                    <div class="border border-slate-300 bg-white rounded px-1.5 py-1 text-slate-600">lite download</div>
+                    <div class="border border-slate-300 bg-white rounded px-1.5 py-1 text-slate-600">wallet fetch</div>
+                    <div class="border border-emerald-400 bg-emerald-50 rounded px-1.5 py-1 text-emerald-800">precheck + warning</div>
+                    <div class="border border-slate-300 bg-white rounded px-1.5 py-1 text-slate-600">full download</div>
+                  </div>
+                </div>
+                <div>
+                  <p class="modlabel text-slate-600 mb-1 text-center">DownloadActions</p>
+                  <div class="space-y-1">
+                    <div class="border border-slate-300 bg-white rounded px-1.5 py-1 text-slate-600">filename parser</div>
+                    <div class="border border-slate-300 bg-white rounded px-1.5 py-1 text-slate-600">turnstile consume</div>
+                    <div class="border border-slate-300 bg-white rounded px-1.5 py-1 text-slate-600">anon lite quota</div>
+                    <div class="border border-slate-300 bg-white rounded px-1.5 py-1 text-slate-600">lite download</div>
+                    <div class="border border-slate-300 bg-white rounded px-1.5 py-1 text-slate-600">wallet fetch</div>
+                    <div class="border-2 border-red-400 bg-red-50 rounded px-1.5 py-1 text-red-700 text-center">missing</div>
+                    <div class="border border-slate-300 bg-white rounded px-1.5 py-1 text-slate-600">full download</div>
+                  </div>
+                </div>
+              </div>
+              <p class="text-[0.65rem] text-red-700 mt-3">The spec's duplicate-download warning exists on the map panel path only. The permalink page charges without it.</p>
+            </div>
+
+            <div class="rounded-lg border border-slate-200 bg-stone-50 p-4">
+              <p class="modlabel text-slate-500 mb-3">After — one module, two entry points</p>
+              <div class="grid grid-cols-2 gap-2 mb-2">
+                <div class="border border-slate-300 bg-white rounded h-9 flex items-center justify-center modlabel text-slate-600">map panel</div>
+                <div class="border border-slate-300 bg-white rounded h-9 flex items-center justify-center modlabel text-slate-600">permalink</div>
+              </div>
+              <svg viewBox="0 0 300 20" class="w-full h-5">
+                <line x1="75" y1="0" x2="150" y2="16" stroke="#475569" stroke-width="1.5" class="seam"/>
+                <line x1="225" y1="0" x2="150" y2="16" stroke="#475569" stroke-width="1.5" class="seam"/>
+              </svg>
+              <div class="deep rounded p-3">
+                <p class="modlabel text-emerald-300 text-center">Report download module</p>
+                <div class="mt-2 space-y-1 opacity-60 text-[0.55rem] font-mono text-slate-300">
+                  <div class="bg-slate-700 rounded px-1.5 py-1">precheck → warn → debit → stream</div>
+                  <div class="bg-slate-700 rounded px-1.5 py-1">anon lite quota · turnstile · wallet</div>
+                </div>
+              </div>
+              <p class="text-[0.65rem] text-slate-500 mt-3">The warning rule lives once, so both entry points honour it. <code class="font-mono">PropertyDetail</code> stays — only the flow moves.</p>
+            </div>
+          </div>
+
+          <div class="rounded-lg border border-slate-200 p-3 text-xs text-slate-600 space-y-1">
+            <p><span class="font-semibold text-slate-700">Also at this seam:</span> the anonymous lite quota is implemented at 4 sites; <code class="font-mono">WalletSummary</code> is declared twice with different fields; 9 of 11 <code class="font-mono">fetch(</code> sites bypass both client modules.</p>
+            <p><span class="font-semibold text-slate-700">And:</span> <code class="font-mono">GET /api/saved</code> returns a bare array while the client expected <code class="font-mono">{items}</code>; commit 9900d5b made the client accept both rather than fixing the contract.</p>
+          </div>
+
+          <div class="grid sm:grid-cols-2 gap-x-8 gap-y-3 text-sm">
+            <p><span class="font-semibold">Problem.</span> Two modules implement the same download flow, and a product rule lives in only one of them.</p>
+            <p><span class="font-semibold">Solution.</span> Extract one download module owning precheck, warning, quota, turnstile and wallet; both entry points call it.</p>
+          </div>
+
+          <ul class="grid sm:grid-cols-2 gap-x-8 gap-y-1 text-sm text-slate-700 list-disc list-inside">
+            <li>locality: the warning rule once</li>
+            <li>~200 duplicated lines removed</li>
+            <li>quota logic: 4 sites → 1</li>
+            <li>one response envelope per endpoint</li>
+            <li>flow testable without rendering</li>
+            <li>keeps the SEO design's non-goal</li>
+          </ul>
+        </article>
+
+        <!-- ══ C7 ══════════════════════════════════════════════════════════ -->
+        <article id="c7" class="card-anchor bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-5">
+          <div class="flex items-start justify-between gap-4 flex-wrap">
+            <h2 class="font-serif text-2xl">7 · Make settings one module with derived surfaces</h2>
+            <div class="flex gap-2 shrink-0">
+              <span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800">Worth exploring</span>
+              <span class="text-xs px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 font-mono">in-process</span>
+            </div>
+          </div>
+
+          <div class="font-mono text-xs text-slate-600 leading-relaxed bg-stone-50 rounded-lg p-3 border border-slate-100">
+            services/{public-api<span class="text-slate-400">(105)</span>, llm-parser-worker<span class="text-slate-400">(87)</span>, admin-backend<span class="text-slate-400">(76)</span>, scraper-worker<span class="text-slate-400">(63)</span>}/app/config.py<br/>
+            shared/pdf-renderer/pdf_renderer/storage.py:22,41,54,66,79 <span class="text-slate-400">(os.getenv path)</span><br/>
+            .env.example · services/*/.env.example · infra/k8s/secrets.example.yaml · infra/k8s/configmap.yaml
+          </div>
+
+          <div class="grid md:grid-cols-2 gap-4">
+            <div class="rounded-lg border border-slate-200 bg-stone-50 p-4">
+              <p class="modlabel text-slate-500 mb-3">Before — one concept, five implementations</p>
+              <div class="grid grid-cols-2 gap-1.5 text-[0.6rem] font-mono">
+                <div class="border border-slate-300 bg-white rounded px-2 py-1.5 text-slate-600">public-api Settings</div>
+                <div class="border border-slate-300 bg-white rounded px-2 py-1.5 text-slate-600">llm Settings</div>
+                <div class="border border-slate-300 bg-white rounded px-2 py-1.5 text-slate-600">admin Settings</div>
+                <div class="border border-slate-300 bg-white rounded px-2 py-1.5 text-slate-600">scraper Settings</div>
+                <div class="col-span-2 border border-red-300 bg-red-50 rounded px-2 py-1.5 text-red-700">pdf-renderer: os.getenv ×5</div>
+              </div>
+              <div class="mt-3 text-[0.65rem] text-slate-600 space-y-1">
+                <p>Same validator name, same <code class="font-mono">devpassword</code> check, same <code class="font-mono">extra:"ignore"</code> in all four.</p>
+                <p class="text-red-700"><code class="font-mono">ENVIRONMENT</code> defaults to production in two, development in the other two.</p>
+                <p class="text-red-700"><code class="font-mono">REPORT_PDF_BUCKET</code>: code default <span class="font-mono">property-reports</span>, admin default <span class="font-mono">property-report-pdfs</span>.</p>
+              </div>
+            </div>
+
+            <div class="rounded-lg border border-slate-200 bg-stone-50 p-4">
+              <p class="modlabel text-slate-500 mb-3">After — settings declare, surfaces derive</p>
+              <div class="deep rounded px-3 py-3 text-center">
+                <p class="modlabel text-emerald-300">Settings module</p>
+                <p class="text-[0.6rem] text-slate-300 font-mono mt-1">shared base · per-service fields · one safety policy</p>
+              </div>
+              <svg viewBox="0 0 300 20" class="w-full h-5"><line x1="150" y1="0" x2="150" y2="16" stroke="#475569" stroke-width="1.5" class="seam"/></svg>
+              <div class="grid grid-cols-3 gap-1.5 text-[0.6rem] font-mono">
+                <div class="border border-slate-300 bg-white rounded px-1 py-1.5 text-center text-slate-600">.env.example</div>
+                <div class="border border-slate-300 bg-white rounded px-1 py-1.5 text-center text-slate-600">secrets.example</div>
+                <div class="border border-slate-300 bg-white rounded px-1 py-1.5 text-center text-slate-600">configmap</div>
+              </div>
+              <p class="text-[0.65rem] text-slate-500 mt-3">Generated from the declarations, plus a local test that fails when a surface drifts.</p>
+            </div>
+          </div>
+
+          <!-- Live proof -->
+          <div class="rounded-lg border border-amber-200 bg-amber-50 p-4">
+            <p class="modlabel text-amber-800 mb-3">Live proof — the uncommitted LLM_MAX_OUTPUT_TOKENS change landed in 2 of 6 surfaces</p>
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs font-mono">
+              <div class="flex items-center gap-2 bg-white rounded border border-emerald-300 px-2 py-1.5"><span class="text-emerald-600">✓</span><span class="text-slate-700">app/config.py</span></div>
+              <div class="flex items-center gap-2 bg-white rounded border border-emerald-300 px-2 py-1.5"><span class="text-emerald-600">✓</span><span class="text-slate-700">k8s/configmap.yaml</span></div>
+              <div class="flex items-center gap-2 bg-white rounded border border-red-300 px-2 py-1.5"><span class="text-red-600">✗</span><span class="text-slate-700">.env.example</span></div>
+              <div class="flex items-center gap-2 bg-white rounded border border-red-300 px-2 py-1.5"><span class="text-red-600">✗</span><span class="text-slate-700">worker .env.example</span></div>
+              <div class="flex items-center gap-2 bg-white rounded border border-red-300 px-2 py-1.5"><span class="text-red-600">✗</span><span class="text-slate-700">secrets.example.yaml</span></div>
+              <div class="flex items-center gap-2 bg-white rounded border border-red-300 px-2 py-1.5"><span class="text-red-600">✗</span><span class="text-slate-700">docs</span></div>
+            </div>
+            <p class="text-[0.65rem] text-amber-900 mt-2"><code class="font-mono">extra:"ignore"</code> means nothing complains. The ingestion plan's red team already logged this exact failure mode for an env-var rename.</p>
+          </div>
+
+          <div class="grid sm:grid-cols-2 gap-x-8 gap-y-3 text-sm">
+            <p><span class="font-semibold">Problem.</span> Adding one setting means editing up to six surfaces by hand, and a fifth config path bypasses Settings entirely.</p>
+            <p><span class="font-semibold">Solution.</span> One settings base with per-service fields; derive the example surfaces and check agreement locally.</p>
+          </div>
+
+          <ul class="grid sm:grid-cols-2 gap-x-8 gap-y-1 text-sm text-slate-700 list-disc list-inside">
+            <li>locality: one safety policy</li>
+            <li>one default per knob</li>
+            <li>drift becomes a test failure</li>
+            <li>renderer stops reading os.getenv</li>
+            <li>leverage: one base, four services</li>
+            <li>new setting: one edit, not six</li>
+          </ul>
+
+          <div class="text-xs bg-amber-50 border-l-4 border-amber-400 rounded-r p-3 text-amber-900">
+            <span class="font-semibold">Constraint:</span> "no CI/CD pipeline" is a standing non-goal of the K8s deployment design. The agreement check must be a local test or make target, not a pipeline gate.
+          </div>
+        </article>
+
+        <!-- ══ C8 ══════════════════════════════════════════════════════════ -->
+        <article id="c8" class="card-anchor bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-5">
+          <div class="flex items-start justify-between gap-4 flex-wrap">
+            <h2 class="font-serif text-2xl">8 · Delete the pass-throughs the deletion test condemns</h2>
+            <div class="flex gap-2 shrink-0">
+              <span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800">Strong</span>
+              <span class="text-xs px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 font-mono">in-process</span>
+            </div>
+          </div>
+
+          <div class="grid md:grid-cols-2 gap-4">
+            <div class="rounded-lg border border-slate-200 bg-stone-50 p-4">
+              <p class="modlabel text-slate-500 mb-3">Before — four hops to reach an adapter</p>
+              <div class="space-y-1 text-[0.65rem] font-mono">
+                <div class="band border-slate-400 bg-white px-2 py-2 text-slate-700">tasks.py</div>
+                <div class="band border-red-400 bg-red-50 px-2 py-2 text-red-700">llm_client.py — 7 ln shim, exists to be patched</div>
+                <div class="band border-slate-400 bg-white px-2 py-2 text-slate-700">providers/__init__.py — registry</div>
+                <div class="band border-red-400 bg-red-50 px-2 py-2 text-red-700">if-chain that bypasses the registry</div>
+                <div class="band border-slate-400 bg-white px-2 py-2 text-slate-700">adapter</div>
+              </div>
+            </div>
+            <div class="rounded-lg border border-slate-200 bg-stone-50 p-4">
+              <p class="modlabel text-slate-500 mb-3">After — two hops</p>
+              <div class="space-y-1 text-[0.65rem] font-mono">
+                <div class="band border-slate-400 bg-white px-2 py-2 text-slate-700">tasks.py</div>
+                <div class="band border-slate-500 bg-white px-2 py-2 text-slate-700">registry — table-driven, one lookup</div>
+                <div class="band border-slate-400 bg-white px-2 py-2 text-slate-700">adapter</div>
+              </div>
+              <p class="text-[0.65rem] text-slate-500 mt-3">A provider name is currently enumerated in five code places. One table would make it one.</p>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto rounded-lg border border-slate-200">
+            <table class="w-full text-xs">
+              <thead class="bg-stone-100 text-slate-600">
+                <tr>
+                  <th class="text-left font-semibold px-3 py-2">Module</th>
+                  <th class="text-right font-semibold px-3 py-2">Lines</th>
+                  <th class="text-right font-semibold px-3 py-2">Callers</th>
+                  <th class="text-left font-semibold px-3 py-2">Deletion test</th>
+                </tr>
+              </thead>
+              <tbody class="font-mono divide-y divide-slate-100">
+                <tr><td class="px-3 py-1.5">public-api/services/property_service.py</td><td class="text-right px-3 py-1.5">16</td><td class="text-right px-3 py-1.5 text-red-600">0</td><td class="px-3 py-1.5 font-sans text-slate-600">complexity vanishes</td></tr>
+                <tr><td class="px-3 py-1.5">public-api/services/email_service.py</td><td class="text-right px-3 py-1.5">31</td><td class="text-right px-3 py-1.5 text-red-600">0</td><td class="px-3 py-1.5 font-sans text-slate-600">vanishes; worker's copy is live</td></tr>
+                <tr><td class="px-3 py-1.5">properties.py::_transform_raw_data_for_pdf</td><td class="text-right px-3 py-1.5">43</td><td class="text-right px-3 py-1.5 text-red-600">0</td><td class="px-3 py-1.5 font-sans text-slate-600">vanishes</td></tr>
+                <tr><td class="px-3 py-1.5">properties.py::_build_teaser</td><td class="text-right px-3 py-1.5">30</td><td class="text-right px-3 py-1.5 text-red-600">0 <span class="text-slate-400">(+6 tests)</span></td><td class="px-3 py-1.5 font-sans text-slate-600">kept alive only by its tests</td></tr>
+                <tr><td class="px-3 py-1.5">credits.py::_reconcile_day</td><td class="text-right px-3 py-1.5">25</td><td class="text-right px-3 py-1.5 text-red-600">0</td><td class="px-3 py-1.5 font-sans text-slate-600">SQL inlined at 2 sites instead</td></tr>
+                <tr><td class="px-3 py-1.5">credits.py::_advisory_lock_key</td><td class="text-right px-3 py-1.5">10</td><td class="text-right px-3 py-1.5 text-red-600">0</td><td class="px-3 py-1.5 font-sans text-slate-600">"documentation purposes only"</td></tr>
+                <tr><td class="px-3 py-1.5">llm-worker/services/llm_client.py</td><td class="text-right px-3 py-1.5">7</td><td class="text-right px-3 py-1.5">3</td><td class="px-3 py-1.5 font-sans text-slate-600">13 patch sites; a name for a name</td></tr>
+                <tr><td class="px-3 py-1.5">admin/services/report_pdf_storage.py</td><td class="text-right px-3 py-1.5">24</td><td class="text-right px-3 py-1.5">1</td><td class="px-3 py-1.5 font-sans text-slate-600">pure re-export</td></tr>
+                <tr><td class="px-3 py-1.5">py-types/scraped_data.py</td><td class="text-right px-3 py-1.5">42</td><td class="text-right px-3 py-1.5 text-red-600">0</td><td class="px-3 py-1.5 font-sans text-slate-600">use it (candidate 1) or delete it</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="grid sm:grid-cols-2 gap-x-8 gap-y-3 text-sm">
+            <p><span class="font-semibold">Problem.</span> Re-export shims and unused helpers add hops and patch targets without absorbing any complexity.</p>
+            <p><span class="font-semibold">Solution.</span> Delete what has no callers, collapse the shims, and table-drive the provider registry.</p>
+          </div>
+
+          <ul class="grid sm:grid-cols-2 gap-x-8 gap-y-1 text-sm text-slate-700 list-disc list-inside">
+            <li>interface shrinks immediately</li>
+            <li>fewer places to look per concept</li>
+            <li>13 patch targets become 1</li>
+            <li>tests stop asserting shims are shims</li>
+            <li>cheap, reversible, no seam change</li>
+            <li>do this alongside candidate 1</li>
+          </ul>
+
+          <div class="text-xs bg-amber-50 border-l-4 border-amber-400 rounded-r p-3 text-amber-900">
+            <span class="font-semibold">Time-gated:</span> the <code class="font-mono">gemini_quota</code> dual-emit and its alias are a deliberate compatibility window from the ingestion plan. Leave them until that window closes. The public-api email copy is dead, so deleting it does not revisit the decision to duplicate.
+          </div>
+        </article>
+
+      </section>
+
+      <!-- ── Top recommendation ─────────────────────────────────────────── -->
+      <section id="top-recommendation" class="card-anchor deep rounded-xl p-8 text-slate-100">
+        <p class="modlabel text-emerald-300 mb-3">Top recommendation</p>
+        <h2 class="font-serif text-3xl mb-4">Start with candidate 1 — the typed report document seam.</h2>
+        <p class="text-slate-300 max-w-3xl leading-relaxed">
+          It is the root of the most symptoms: the API's 180-line defensive projection, ~97 client guards,
+          the renderer's coercion and escaping, and a lite PDF section that silently renders nothing because
+          two sides disagree on a shape. The model already exists and the architecture doc already claims it is
+          shared — so this makes the code match the documented design rather than inventing a direction.
+          It is in-process, testable without a network, and it shrinks candidates 5 and 6 as a side effect.
+        </p>
+        <p class="text-slate-400 text-sm mt-4 max-w-3xl">
+          Do candidate 8 in the same pass — it is pure deletion and clears the hops that make the seam hard to see.
+        </p>
+        <div class="mt-5 flex flex-wrap gap-3 text-sm">
+          <a href="#c1" class="px-4 py-2 rounded-lg bg-emerald-500 text-slate-900 font-semibold hover:bg-emerald-400">Candidate 1 →</a>
+          <a href="#c8" class="px-4 py-2 rounded-lg bg-slate-700 text-slate-100 hover:bg-slate-600">Candidate 8 →</a>
+        </div>
+        <div class="mt-6 border-t border-slate-600 pt-4 text-sm text-amber-200 max-w-3xl">
+          <span class="font-semibold">Independent of any refactor:</span> candidate 2 contains two live defects —
+          <code class="font-mono">check_dlq</code> defeating the midnight quota retry, and <code class="font-mono">retry_count</code> never being reset.
+          Fix those on their own track; do not wait for the lifecycle module.
+        </div>
+      </section>
+
+      <!-- ── Flagged on the way ─────────────────────────────────────────── -->
+      <section id="flagged" class="card-anchor bg-white rounded-xl border border-slate-200 p-6">
+        <h2 class="font-serif text-2xl mb-1">Flagged on the way</h2>
+        <p class="text-xs text-slate-500 mb-4">Not deepening candidates. Verified by reading the source; nothing here was executed.</p>
+        <div class="space-y-2 text-sm">
+          <div class="flex gap-3 border-l-4 border-red-400 bg-red-50 rounded-r p-3">
+            <span class="font-mono text-xs text-red-700 shrink-0 w-52">llm tasks.py:277-291 / 404-475</span>
+            <span class="text-slate-700">Quota-stalled reports are re-dispatched by <code class="font-mono">check_dlq</code> every 15 min and marked FAILED after ~5 rounds, while up to ~6 midnight countdown copies remain queued and each makes a paid call. Latent at default config; beat has no committed manifest yet (the untracked <code class="font-mono">llm-parser-beat.yaml</code> adds one). Without beat, stuck reports are never recovered at all.</span>
+          </div>
+          <div class="flex gap-3 border-l-4 border-red-400 bg-red-50 rounded-r p-3">
+            <span class="font-mono text-xs text-red-700 shrink-0 w-52">llm tasks.py:434 · public-api properties.py:442-461</span>
+            <span class="text-slate-700"><code class="font-mono">retry_count</code> has one writer and no reset. The re-request upsert clears five columns but not this one, so a property that exhausted DLQ retries is permanently ineligible for recovery.</span>
+          </div>
+          <div class="flex gap-3 border-l-4 border-red-400 bg-red-50 rounded-r p-3">
+            <span class="font-mono text-xs text-red-700 shrink-0 w-52">lite_report.py:200,220,263,328,329</span>
+            <span class="text-slate-700">No XML escaping on the anonymous path; <code class="font-mono">:,</code> and <code class="font-mono">:.2f</code> format specs raise on None or string values. Expects <code class="font-mono">nearby_schools</code> as a list while the scraper writes a dict, so the schools section always renders "No school data available". Zero tests cover this module.</span>
+          </div>
+          <div class="flex gap-3 border-l-4 border-amber-400 bg-amber-50 rounded-r p-3">
+            <span class="font-mono text-xs text-amber-800 shrink-0 w-52">storage.py:22 · admin config.py:33</span>
+            <span class="text-slate-700"><code class="font-mono">REPORT_PDF_BUCKET</code> defaults to <code class="font-mono">property-reports</code> in code and <code class="font-mono">property-report-pdfs</code> in admin settings; public-api's <code class="font-mono">.env.example</code> uses the former. Locally, admin cache invalidation can target a different bucket than the one public-api reads.</span>
+          </div>
+          <div class="flex gap-3 border-l-4 border-amber-400 bg-amber-50 rounded-r p-3">
+            <span class="font-mono text-xs text-amber-800 shrink-0 w-52">credits.py:305-350 · :66-83</span>
+            <span class="text-slate-700"><code class="font-mono">grant_daily_credits</code> has no callers, so <code class="font-mono">DAILY_GRANT</code> ledger entries are never written despite the spec requiring every credit movement to be logged. <code class="font-mono">get_spendable_credits</code> does not reconcile the AU day, so the download pre-flight can 403 after midnight until <code class="font-mono">/credits/me</code> is called.</span>
+          </div>
+          <div class="flex gap-3 border-l-4 border-amber-400 bg-amber-50 rounded-r p-3">
+            <span class="font-mono text-xs text-amber-800 shrink-0 w-52">admin data_sources.py:122,200,240</span>
+            <span class="text-slate-700"><code class="font-mono">admin_activity_log</code> is written by one router only, though <code class="font-mono">X-Admin-User-Id</code> is plumbed through every Server Action. Report deletion, force-scrape and credit top-up are not audited. Logging belongs at the request seam, not per router.</span>
+          </div>
+          <div class="flex gap-3 border-l-4 border-slate-300 bg-stone-50 rounded-r p-3">
+            <span class="font-mono text-xs text-slate-600 shrink-0 w-52">llm tasks.py:232 · celery_app.py:25-26</span>
+            <span class="text-slate-700"><code class="font-mono">"429" in err_msg</code> matches any message containing those digits, e.g. a price. <code class="font-mono">task_default_retry_delay</code> / <code class="font-mono">task_max_retries</code> are not read anywhere in Celery 5.6.2, yet a test asserts them; the decorator values are the live ones.</span>
+          </div>
+          <div class="flex gap-3 border-l-4 border-slate-300 bg-stone-50 rounded-r p-3">
+            <span class="font-mono text-xs text-slate-600 shrink-0 w-52">llm tasks.py:328-392 · scraper base.py:60-66</span>
+            <span class="text-slate-700"><code class="font-mono">trigger_state_refresh</code> and its two beat entries survive although the on-demand design removed them. Robots compliance is enforced on the browser/council path only, not in <code class="font-mono">BaseAdapter.fetch_json</code>, which also proceeds unthrottled when the limiter fails.</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── Method ─────────────────────────────────────────────────────── -->
+      <footer class="border-t border-slate-300 pt-6 text-xs text-slate-500 space-y-2">
+        <p><span class="font-semibold text-slate-600">Method.</span> Hot spots taken from the last 12 commits. One fresh-context walker completed the LLM parser worker; the other four areas were walked directly after the subagent provider quota was exhausted. Every claim above was re-read in the source before inclusion.</p>
+        <p><span class="font-semibold text-slate-600">Limits.</span> Read-only review: no tests run, no services started, no behaviour observed at runtime. Line numbers refer to the working tree, which includes uncommitted edits to the LLM worker, the Makefile and the K8s configmap, plus an untracked beat manifest. CodeGraph was unavailable (no CLI on PATH, no MCP tools), so navigation used grep and direct reads.</p>
+        <p><span class="font-semibold text-slate-600">Standing decisions respected.</span> Four-state lifecycle · post-download debit and its accepted race · ledger plus wallet · admin Server Actions and no ingress · lite-for-anonymous / credits-at-download product model · no vendor SDKs · ABC-plus-registry provider convention · no CI/CD pipeline. There is no GLOSSARY.md and no docs/adr/; the archived OpenSpec designs and the ingestion plan were used as the decision record.</p>
+        <p class="font-mono pt-2">docs/code_reviews/architecture_review_25112026.html · companion: <a class="underline text-slate-600" href="./code_review_25112026.md">code_review_25112026.md</a> (follow-up actions)</p>
+      </footer>
+
+    </main>
+  </body>
+</html>

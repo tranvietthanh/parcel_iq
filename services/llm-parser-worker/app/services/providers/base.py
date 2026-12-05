@@ -17,7 +17,8 @@ class LlmProvider(abc.ABC):
         user_prompt: str,
         *,
         temperature: float = 0.0,
-        max_tokens: int = 32000,
+        max_tokens: int = 8000,
+        response_format: dict | None = None,
     ) -> str:
         """Call LLM provider and return assistant content as string.
 
@@ -25,8 +26,12 @@ class LlmProvider(abc.ABC):
             system_prompt: System-level instructions for the model.
             user_prompt: User prompt containing scraped data and extraction instructions.
             temperature: Sampling temperature.
-            max_tokens: Maximum tokens in completion response. Reasoning models
-                count reasoning tokens against this budget.
+            max_tokens: Maximum tokens in completion response. Derived from the
+                observed completion-token p99; see
+                docs/runbooks/pipeline-baseline.md.
+            response_format: Optional provider-native response format, e.g.
+                ``{"type": "json_object"}``. Providers that cannot honour it
+                must accept and ignore it rather than raise.
 
         Returns:
             The assistant reply as a plain string (expected to be JSON).
