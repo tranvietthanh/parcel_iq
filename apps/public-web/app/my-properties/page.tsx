@@ -5,6 +5,9 @@ import Link from "next/link";
 import { useAuth, SignInButton } from "@clerk/nextjs";
 import { useApiClient } from "@/lib/api";
 import { CheckIcon } from "@/components/ui/icons";
+import Badge, { type BadgeTone } from "@/components/ui/Badge";
+import Button from "@/components/ui/Button";
+import Spinner from "@/components/ui/Spinner";
 import { Turnstile, type TurnstileInstance } from "@marsidev/react-turnstile";
 
 type RequestedItem = {
@@ -38,25 +41,49 @@ type SavedProperty = {
   slug: string | null;
 };
 
-const STATUS_CONFIG: Record<string, { label: string; classes: string }> = {
-  READY: { label: "Ready", classes: "bg-emerald-100 text-emerald-800 dark:bg-emerald-900 dark:text-emerald-200" },
-  PROCESSING: { label: "Processing", classes: "bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200" },
-  QUEUING: { label: "Queued", classes: "bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200" },
-  FAILED: { label: "Failed", classes: "bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200" },
+const STATUS_CONFIG: Record<string, { label: string; tone: BadgeTone }> = {
+  READY: { label: "Ready", tone: "success" },
+  PROCESSING: { label: "Processing", tone: "brand" },
+  QUEUING: { label: "Queued", tone: "warning" },
+  FAILED: { label: "Failed", tone: "danger" },
 };
 
 function StatusBadge({ status }: { status: string }) {
-  const config = STATUS_CONFIG[status] ?? { label: status, classes: "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300" };
+  const config = STATUS_CONFIG[status] ?? { label: status, tone: "neutral" as const };
   const isInProgress = status === "PROCESSING" || status === "QUEUING";
   return (
-    <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium ${config.classes}`}>
-      {isInProgress && (
-        <span className="h-1.5 w-1.5 rounded-full bg-current animate-pulse" />
-      )}
+    <Badge tone={config.tone}>
+      {isInProgress && <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-current" aria-hidden="true" />}
       {config.label}
-    </span>
+    </Badge>
   );
 }
+
+function EmptyState({ title, hint }: { title: string; hint?: string }) {
+  return (
+    <div className="rounded-2xl border border-dashed border-line px-6 py-14 text-center">
+      <p className="font-medium text-zinc-900 dark:text-white">{title}</p>
+      {hint && <p className="mt-1 text-sm text-muted">{hint}</p>}
+      <Link
+        href="/"
+        className="mt-5 inline-flex rounded-lg bg-brand px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-brand-hover"
+      >
+        Search properties
+      </Link>
+    </div>
+  );
+}
+
+function Loading() {
+  return (
+    <div className="flex items-center justify-center py-16">
+      <Spinner />
+    </div>
+  );
+}
+
+const viewLink =
+  "inline-flex items-center rounded-lg px-2.5 py-1.5 text-sm font-medium text-brand hover:bg-brand-soft";
 
 function RequestedTab() {
   const api = useApiClient();
@@ -159,124 +186,97 @@ function RequestedTab() {
     }
   };
 
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center py-16">
-        <div className="h-6 w-6 animate-spin rounded-full border-2 border-zinc-300 border-t-zinc-800 dark:border-zinc-700 dark:border-t-zinc-300" />
-      </div>
-    );
-  }
+  if (loading) return <Loading />;
 
   if (!data || data.items.length === 0) {
     return (
-      <div className="py-16 text-center">
-        <p className="text-zinc-500 dark:text-zinc-400">No property requests yet.</p>
-        <p className="mt-2 text-sm text-zinc-400 dark:text-zinc-500">
-          Search for a property and request a report to see it here.
-        </p>
-        <Link
-          href="/"
-          className="mt-4 inline-block rounded-lg bg-zinc-900 px-5 py-2 text-sm font-medium text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300"
-        >
-          Search properties
-        </Link>
-      </div>
+      <EmptyState
+        title="No reports requested yet"
+        hint="Search for a property and request a report. It shows up here, and we email you when it's ready."
+      />
     );
   }
 
   return (
     <div>
-      <div className="overflow-hidden rounded-lg border border-zinc-200 dark:border-zinc-800">
-        <table className="w-full text-sm">
-          <thead className="bg-zinc-50 text-xs uppercase tracking-wider text-zinc-500 dark:bg-zinc-900 dark:text-zinc-400">
-            <tr>
-              <th className="px-4 py-3 text-left">Property</th>
-              <th className="px-4 py-3 text-left">Status</th>
-              <th className="px-4 py-3 text-left">Requested</th>
-              <th className="px-4 py-3 text-center">Downloaded</th>
-              <th className="px-4 py-3 text-right">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
-            {data.items.map((item) => (
-              <tr key={item.report_id} className="hover:bg-zinc-50/50 dark:hover:bg-zinc-800/30 transition-colors">
-                <td className="px-4 py-3">
-                  <p className="font-medium text-zinc-900 dark:text-white leading-snug">
-                    {item.address}
+      <div className="overflow-hidden rounded-2xl border border-line bg-surface">
+        <div
+          aria-hidden="true"
+          className="hidden grid-cols-[minmax(0,1fr)_9rem_8rem_7rem] gap-4 border-b border-line bg-surface-muted px-4 py-2.5 text-xs font-medium text-muted md:grid"
+        >
+          <span>Property</span>
+          <span>Status</span>
+          <span>Requested</span>
+          <span className="text-right">Action</span>
+        </div>
+        <ul className="divide-y divide-line">
+          {data.items.map((item) => {
+            const inFlight = item.report_status === "QUEUING" || item.report_status === "PROCESSING";
+            return (
+              <li
+                key={item.report_id}
+                className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 px-4 py-3.5 transition-colors hover:bg-surface-muted/60 md:grid-cols-[minmax(0,1fr)_9rem_8rem_7rem]"
+              >
+                <div className="col-span-2 min-w-0 md:col-span-1">
+                  <p className="font-medium leading-snug text-zinc-900 dark:text-white">{item.address}</p>
+                  <p className="text-xs text-muted">
+                    {item.state}
+                    {item.has_downloaded_before && (
+                      <span className="ml-2 inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400">
+                        <CheckIcon className="h-3.5 w-3.5" />
+                        Downloaded
+                      </span>
+                    )}
                   </p>
-                  <p className="text-xs text-zinc-500">{item.state}</p>
-                </td>
-                <td className="px-4 py-3">
+                </div>
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 md:block">
                   <StatusBadge status={item.report_status} />
                   {item.report_status === "READY" && item.ready_at && (
-                    <p className="mt-1 text-xs text-zinc-400">
+                    <p className="text-xs text-muted md:mt-1">
                       Ready {new Date(item.ready_at).toLocaleDateString("en-AU")}
                     </p>
                   )}
-                </td>
-                <td className="px-4 py-3 text-xs text-zinc-500">
+                  {item.requested_at && (
+                    <p className="text-xs text-muted md:hidden">
+                      Requested {new Date(item.requested_at).toLocaleDateString("en-AU", { dateStyle: "medium" })}
+                    </p>
+                  )}
+                </div>
+                <p className="hidden text-xs text-muted md:block">
                   {item.requested_at
                     ? new Date(item.requested_at).toLocaleDateString("en-AU", { dateStyle: "medium" })
                     : "—"}
-                </td>
-                <td className="px-4 py-3 text-center">
-                  {item.has_downloaded_before ? (
-                    <span className="inline-flex text-emerald-600 dark:text-emerald-400" title="Previously downloaded">
-                      <CheckIcon className="h-4 w-4" title="Previously downloaded" />
-                    </span>
-                  ) : (
-                    <span className="text-zinc-300 dark:text-zinc-600">—</span>
-                  )}
-                </td>
-                <td className="px-4 py-3 text-right">
+                </p>
+                <div className="flex flex-col items-end justify-self-end">
                   {item.report_status === "READY" && item.slug && (
-                    <Link
-                      href={`/property/${item.slug}`}
-                      className="inline-flex items-center text-xs font-medium text-brand-ink hover:opacity-80"
-                    >
+                    <Link href={`/property/${item.slug}`} className={viewLink}>
                       View →
                     </Link>
                   )}
                   {item.report_status === "FAILED" && (
-                    <div className="flex flex-col items-end">
-                      <button
+                    <>
+                      <Button
+                        variant="outline"
+                        size="sm"
                         onClick={() => handleRetry(item.property_id)}
-                        disabled={retryingId === item.property_id}
-                        className="inline-flex items-center gap-1.5 rounded-md bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 px-2.5 py-1 text-xs font-medium text-zinc-900 dark:text-zinc-100 transition-colors disabled:opacity-50 shadow-xs border border-zinc-200/60 dark:border-zinc-700/60"
+                        loading={retryingId === item.property_id}
                         title="Retry processing for this property"
                       >
-                        {retryingId === item.property_id ? (
-                          <>
-                            <div className="h-3 w-3 animate-spin rounded-full border border-zinc-400 border-t-zinc-900 dark:border-zinc-500 dark:border-t-zinc-100" />
-                            <span>Retrying...</span>
-                          </>
-                        ) : (
-                          <>
-                            <svg className="h-3.5 w-3.5 text-zinc-600 dark:text-zinc-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                            </svg>
-                            <span>Retry</span>
-                          </>
-                        )}
-                      </button>
+                        {retryingId === item.property_id ? <span>Retrying…</span> : <span>Retry</span>}
+                      </Button>
                       {retryError?.propertyId === item.property_id && (
-                        <p className="mt-1 text-[11px] text-red-500 max-w-[150px] truncate" title={retryError.message}>
+                        <p role="alert" className="mt-1 max-w-[12rem] truncate text-xs text-red-600 dark:text-red-400" title={retryError.message}>
                           {retryError.message}
                         </p>
                       )}
-                    </div>
+                    </>
                   )}
-                  {(item.report_status === "QUEUING" || item.report_status === "PROCESSING") && (
-                    <span className="inline-flex items-center gap-1 text-xs text-zinc-400 dark:text-zinc-500 italic">
-                      <span className="h-1.5 w-1.5 rounded-full bg-blue-500 animate-pulse" />
-                      Processing...
-                    </span>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+                  {inFlight && <span className="text-xs text-muted">Working on it</span>}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
       </div>
 
       {/* Invisible Turnstile widget for verification tokens */}
@@ -297,7 +297,7 @@ function RequestedTab() {
 
       {/* Pagination */}
       {data.pagination.total_pages > 1 && (
-        <div className="mt-4 flex items-center justify-between text-sm text-zinc-500">
+        <div className="mt-4 flex items-center justify-between text-sm text-muted">
           <span>
             {(page - 1) * 20 + 1}–{Math.min(page * 20, data.pagination.total_count)} of{" "}
             {data.pagination.total_count}
@@ -306,7 +306,7 @@ function RequestedTab() {
             {page > 1 && (
               <button
                 onClick={() => setPage((p) => p - 1)}
-                className="rounded-lg border border-zinc-300 px-3 py-1 text-xs hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
+                className="rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-medium hover:bg-surface-muted"
               >
                 ← Prev
               </button>
@@ -314,7 +314,7 @@ function RequestedTab() {
             {page < data.pagination.total_pages && (
               <button
                 onClick={() => setPage((p) => p + 1)}
-                className="rounded-lg border border-zinc-300 px-3 py-1 text-xs hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
+                className="rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-medium hover:bg-surface-muted"
               >
                 Next →
               </button>
@@ -349,41 +349,22 @@ function SavedTab() {
       .finally(() => setLoading(false));
   }, [api]);
 
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center py-16">
-        <div className="h-6 w-6 animate-spin rounded-full border-2 border-zinc-300 border-t-zinc-800 dark:border-zinc-700 dark:border-t-zinc-300" />
-      </div>
-    );
-  }
+  if (loading) return <Loading />;
 
   if (!saved || saved.length === 0) {
-    return (
-      <div className="py-16 text-center">
-        <p className="text-zinc-500 dark:text-zinc-400">No saved properties yet.</p>
-        <Link
-          href="/"
-          className="mt-4 inline-block rounded-lg bg-zinc-900 px-5 py-2 text-sm font-medium text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300"
-        >
-          Search properties
-        </Link>
-      </div>
-    );
+    return <EmptyState title="No saved properties yet." hint="Save a property from its report to keep it here." />;
   }
 
   return (
-    <ul className="divide-y divide-zinc-200 overflow-hidden rounded-lg border border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
+    <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
       {saved.map((p) => (
-        <li key={p.id} className="flex items-center justify-between px-4 py-3 hover:bg-zinc-50/50 dark:hover:bg-zinc-800/30 transition-colors">
-          <div>
-            <p className="font-medium text-zinc-900 dark:text-white">{p.address}</p>
-            <p className="text-xs text-zinc-500">{p.state}</p>
+        <li key={p.id} className="flex items-center justify-between gap-4 px-4 py-3.5 transition-colors hover:bg-surface-muted/60">
+          <div className="min-w-0">
+            <p className="font-medium leading-snug text-zinc-900 dark:text-white">{p.address}</p>
+            <p className="text-xs text-muted">{p.state}</p>
           </div>
           {p.slug && (
-            <Link
-              href={`/property/${p.slug}`}
-              className="text-xs font-medium text-brand-ink hover:opacity-80"
-            >
+            <Link href={`/property/${p.slug}`} className={`${viewLink} shrink-0`}>
               View →
             </Link>
           )}
@@ -400,72 +381,54 @@ export default function MyPropertiesPage() {
   if (!isLoaded) {
     return (
       <main className="mx-auto max-w-4xl px-4 py-8">
-        <div className="mb-4">
-          <Link href="/" className="inline-flex items-center text-sm font-medium text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white">
-            ← Back to Map
-          </Link>
-        </div>
-        <div className="flex items-center justify-center py-16">
-          <div className="h-6 w-6 animate-spin rounded-full border-2 border-zinc-300 border-t-zinc-800" />
-        </div>
+        <Loading />
       </main>
     );
   }
 
   if (!isSignedIn) {
     return (
-      <main className="mx-auto max-w-4xl px-4 py-16 text-center">
-        <div className="mb-8 flex justify-center">
-          <Link href="/" className="inline-flex items-center text-sm font-medium text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white">
-            ← Back to Map
-          </Link>
-        </div>
-        <h1 className="text-2xl font-bold text-zinc-900 dark:text-white mb-3">My Properties</h1>
-        <p className="text-zinc-500 dark:text-zinc-400 mb-6">
-          Sign in to view your requested and saved properties.
-        </p>
+      <main className="mx-auto max-w-md px-4 py-20 text-center">
+        <h1 className="mb-3 text-2xl font-bold tracking-tight text-zinc-900 dark:text-white">My Properties</h1>
+        <p className="mb-6 text-muted">Sign in to view your requested and saved properties.</p>
         <SignInButton mode="modal">
-          <button className="rounded-lg bg-zinc-900 px-6 py-2.5 text-sm font-medium text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900">
-            Sign In
-          </button>
+          <Button size="lg">Sign In</Button>
         </SignInButton>
       </main>
     );
   }
 
-  return (
-    <main className="mx-auto max-w-4xl px-4 py-8 pb-20">
-      <div className="mb-6">
-        <Link href="/" className="inline-flex items-center text-sm font-medium text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white">
-          ← Back to Map
-        </Link>
-      </div>
-      <h1 className="text-2xl font-bold text-zinc-900 dark:text-white mb-6">My Properties</h1>
+  const tabClass = (active: boolean) =>
+    `rounded-lg px-3.5 py-1.5 text-sm font-medium transition-colors ${
+      active
+        ? "bg-surface text-zinc-900 shadow-sm dark:text-white"
+        : "text-muted hover:text-zinc-800 dark:hover:text-zinc-200"
+    }`;
 
-      {/* Tabs */}
-      <div className="mb-6 flex gap-1 border-b border-zinc-200 dark:border-zinc-800">
-        <button
-          id="tab-requested"
-          onClick={() => setActiveTab("requested")}
-          className={`px-4 py-2.5 text-sm font-medium border-b-2 transition-colors ${
-            activeTab === "requested"
-              ? "border-zinc-900 text-zinc-900 dark:border-zinc-100 dark:text-white"
-              : "border-transparent text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-200"
-          }`}
-        >
-          Requested
-        </button>
-        <button
-          id="tab-saved"
-          onClick={() => setActiveTab("saved")}
-          className={`px-4 py-2.5 text-sm font-medium border-b-2 transition-colors ${
-            activeTab === "saved"
-              ? "border-zinc-900 text-zinc-900 dark:border-zinc-100 dark:text-white"
-              : "border-transparent text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-200"
-          }`}
-        >
-          Saved
-        </button>
+  return (
+    <main className="mx-auto max-w-4xl px-4 pb-24 pt-8">
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+        <h1 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-white">My Properties</h1>
+        <div className="inline-flex rounded-xl bg-surface-muted p-1" role="group" aria-label="Show">
+          <button
+            id="tab-requested"
+            type="button"
+            aria-pressed={activeTab === "requested"}
+            onClick={() => setActiveTab("requested")}
+            className={tabClass(activeTab === "requested")}
+          >
+            Requested
+          </button>
+          <button
+            id="tab-saved"
+            type="button"
+            aria-pressed={activeTab === "saved"}
+            onClick={() => setActiveTab("saved")}
+            className={tabClass(activeTab === "saved")}
+          >
+            Saved
+          </button>
+        </div>
       </div>
 
       {activeTab === "requested" && <RequestedTab />}

@@ -70,7 +70,7 @@ export default async function SuburbSlugPage({ params }: Props) {
       type: "FeatureCollection" as const,
       features: [zone],
     },
-    color: "#6366f1", // Suburb zone color
+    color: "#2447f5", // Suburb zone colour (brand)
   };
   
   // JSON-LD structured data — rendered in the page body as a <script> tag

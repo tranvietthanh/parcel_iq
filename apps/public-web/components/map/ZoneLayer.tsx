@@ -19,7 +19,7 @@ export default function ZoneLayer({
   map,
   id,
   geojson,
-  color = "#6366f1",
+  color = "#2447f5",
   opacity = 0.2,
   visible = true,
 }: ZoneLayerProps) {

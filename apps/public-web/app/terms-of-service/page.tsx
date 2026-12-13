@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import SiteHeader from "@/components/layout/SiteHeader";
 
 export const metadata: Metadata = {
   title: "Terms of Service — OZ Property Report",
@@ -43,18 +44,9 @@ function BulletList({ children }: { children: React.ReactNode }) {
 
 export default function TermsOfServicePage() {
   return (
-    <main className="mx-auto max-w-3xl px-4 py-16 pb-20">
-      {/* Back nav */}
-      <div className="mb-6">
-        <Link
-          href="/"
-          id="tos-back-link"
-          className="inline-flex items-center text-sm font-medium text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white"
-        >
-          ← Back to Map
-        </Link>
-      </div>
-
+    <>
+    <SiteHeader />
+    <main className="mx-auto max-w-3xl px-4 pb-20 pt-10">
       {/* Header */}
       <div className="mb-10">
         <h1 className="text-3xl font-bold tracking-tight text-zinc-900 dark:text-white">
@@ -237,5 +229,6 @@ export default function TermsOfServicePage() {
         </p>
       </div>
     </main>
+    </>
   );
 }
