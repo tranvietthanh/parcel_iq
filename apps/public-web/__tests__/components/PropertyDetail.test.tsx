@@ -103,7 +103,10 @@ describe("PropertyDetail with Enriched LLM Data", () => {
 
     // Narrative Section
     expect(screen.getByText("AI Investment Narrative")).toBeInTheDocument();
-    expect(screen.getByText("Executive Summary")).toBeInTheDocument();
+    // The executive summary moves to the AI summary card at the top.
+    expect(screen.getByText("AI summary")).toBeInTheDocument();
+    expect(screen.queryByText("Executive Summary")).toBeNull();
+    expect(screen.getByText("Zoning & Development Potential")).toBeInTheDocument();
     expect(
       screen.getByText("High capital growth potential near employment clusters.")
     ).toBeInTheDocument();
@@ -155,7 +158,8 @@ describe("PropertyDetail with Enriched LLM Data", () => {
     });
 
     expect(screen.getByText("Internet")).toBeInTheDocument();
-    expect(screen.getByText("FTTP")).toBeInTheDocument();
+    // Once in the key facts at the top and once in the Internet section.
+    expect(screen.getAllByText("FTTP")).toHaveLength(2);
     expect(screen.queryByText("AI Investment Narrative")).not.toBeInTheDocument();
     expect(screen.queryByText("Demographic Trend Analysis")).not.toBeInTheDocument();
     expect(screen.queryByText("Nearby Infrastructure & Pipeline")).not.toBeInTheDocument();
@@ -253,7 +257,7 @@ describe("PropertyDetail disclaimer", () => {
     render(<PropertyDetail propertyId="prop-456" mode="page" />);
 
     expect(screen.getByText("1 Test Street, Richmond VIC 3121")).toBeInTheDocument();
-    expect(screen.getByText("GRZ1")).toBeInTheDocument();
+    expect(screen.getAllByText("GRZ1").length).toBeGreaterThan(0);
     expect(screen.queryByText(/I understand/i)).toBeNull();
     expect(screen.getByText(/General information only/i)).toBeInTheDocument();
   });

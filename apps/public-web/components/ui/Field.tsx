@@ -23,7 +23,7 @@ export function formatPercent(value: unknown, digits = 1): string | null {
   return `${sign}${n.toFixed(digits)}%`;
 }
 
-type FieldItem = { label: string; value: ReactNode | unknown };
+export type FieldItem = { label: string; value: ReactNode | unknown };
 
 /**
  * A two-column list of label/value pairs that leaves out empty values.

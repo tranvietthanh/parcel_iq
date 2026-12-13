@@ -14,7 +14,7 @@ export default function ZonePageLayout({
       {/* Map Section */}
       <div className="h-[50vh] lg:h-full lg:flex-1 relative">{mapSlot}</div>
       {/* Detail Panel Section */}
-      <div className="h-[50vh] lg:h-full lg:w-96 overflow-y-auto border-t lg:border-t-0 lg:border-l border-slate-200 bg-white">
+      <div className="h-[50vh] overflow-y-auto border-t border-line bg-surface pb-8 lg:h-full lg:w-[28rem] lg:border-l lg:border-t-0">
         {detailSlot}
       </div>
     </div>
