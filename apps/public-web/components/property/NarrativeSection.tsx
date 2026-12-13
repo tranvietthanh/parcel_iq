@@ -2,6 +2,8 @@ import type { NarrativeInsights } from "@/types";
 
 type NarrativeSectionProps = {
   narrative: NarrativeInsights;
+  /** Fields already shown elsewhere, such as the summary at the top. */
+  omit?: (keyof NarrativeInsights)[];
 };
 
 type NarrativeField = {
@@ -20,13 +22,13 @@ const NARRATIVE_FIELDS: NarrativeField[] = [
   { key: "investor_context", title: "Investor Context & Strategy", badge: "Strategy" },
 ];
 
-export default function NarrativeSection({ narrative }: NarrativeSectionProps) {
+export default function NarrativeSection({ narrative, omit = [] }: NarrativeSectionProps) {
   if (!narrative || typeof narrative !== "object") {
     return null;
   }
 
   const populatedFields = NARRATIVE_FIELDS.filter(
-    (field) => typeof narrative[field.key] === "string" && (narrative[field.key] as string).trim().length > 0
+    (field) => !omit.includes(field.key) && typeof narrative[field.key] === "string" && (narrative[field.key] as string).trim().length > 0
   );
 
   if (populatedFields.length === 0) {

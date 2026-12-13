@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-type BadgeTone = "neutral" | "brand" | "success" | "warning" | "danger";
+export type BadgeTone = "neutral" | "brand" | "success" | "warning" | "danger";
 
 const toneStyles: Record<BadgeTone, string> = {
   neutral: "bg-surface-muted text-zinc-700 dark:text-zinc-200",
