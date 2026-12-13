@@ -33,15 +33,15 @@ export default function RootLayout({
         <body className={`${inter.variable} font-sans antialiased`}>
           <AfterSignInClaimEffect />
           {children}
-          <footer className="fixed bottom-0 left-0 right-0 z-50 bg-white/90 px-4 py-2 text-center text-xs text-zinc-500 backdrop-blur dark:bg-zinc-900/90 dark:text-zinc-400">
-            <strong>General Information Only.</strong> OZ Property Report provides
-            aggregated data for informational purposes only. It does not
-            constitute financial, legal, or investment advice. Always seek
-            independent professional advice before making investment decisions.
-            <span className="mx-1">·</span>
-            <Link href="/terms-of-service" className="underline underline-offset-2 hover:text-zinc-900 dark:hover:text-white transition-colors">Terms of Service</Link>
-            <span className="mx-1">·</span>
-            <Link href="/privacy-policy" className="underline underline-offset-2 hover:text-zinc-900 dark:hover:text-white transition-colors">Privacy Policy</Link>
+          {/* One line, always 32px tall: the map layout reserves exactly this height. */}
+          <footer className="fixed bottom-0 left-0 right-0 z-50 flex h-8 items-center justify-center gap-1 overflow-hidden whitespace-nowrap border-t border-zinc-200/70 bg-white/90 px-4 text-xs text-zinc-500 backdrop-blur dark:border-zinc-800 dark:bg-zinc-900/90 dark:text-zinc-400">
+            <span className="truncate">
+              General information only, not financial, legal or investment advice.
+            </span>
+            <span className="mx-1 shrink-0" aria-hidden="true">·</span>
+            <Link href="/terms-of-service" className="shrink-0 underline underline-offset-2 hover:text-zinc-900 dark:hover:text-white transition-colors">Terms</Link>
+            <span className="mx-1 shrink-0" aria-hidden="true">·</span>
+            <Link href="/privacy-policy" className="shrink-0 underline underline-offset-2 hover:text-zinc-900 dark:hover:text-white transition-colors">Privacy</Link>
           </footer>
         </body>
       </html>
