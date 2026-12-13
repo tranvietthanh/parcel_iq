@@ -18,7 +18,7 @@ export default function CreditCancelPage() {
       <div className="flex flex-col gap-3 sm:flex-row sm:justify-center">
         <Link
           href="/pricing"
-          className="rounded-lg bg-indigo-600 px-6 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700"
+          className="rounded-lg bg-brand px-6 py-2.5 text-sm font-semibold text-white hover:bg-brand-hover"
         >
           Back to credits
         </Link>

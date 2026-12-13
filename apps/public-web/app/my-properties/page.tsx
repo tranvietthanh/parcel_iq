@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useAuth, SignInButton } from "@clerk/nextjs";
 import { useApiClient } from "@/lib/api";
+import { CheckIcon } from "@/components/ui/icons";
 import { Turnstile, type TurnstileInstance } from "@marsidev/react-turnstile";
 
 type RequestedItem = {
@@ -220,8 +221,8 @@ function RequestedTab() {
                 </td>
                 <td className="px-4 py-3 text-center">
                   {item.has_downloaded_before ? (
-                    <span className="text-emerald-600 dark:text-emerald-400" title="Previously downloaded">
-                      ✓
+                    <span className="inline-flex text-emerald-600 dark:text-emerald-400" title="Previously downloaded">
+                      <CheckIcon className="h-4 w-4" title="Previously downloaded" />
                     </span>
                   ) : (
                     <span className="text-zinc-300 dark:text-zinc-600">—</span>
@@ -231,7 +232,7 @@ function RequestedTab() {
                   {item.report_status === "READY" && item.slug && (
                     <Link
                       href={`/property/${item.slug}`}
-                      className="inline-flex items-center text-xs font-medium text-indigo-600 hover:text-indigo-500 dark:text-indigo-400 dark:hover:text-indigo-300"
+                      className="inline-flex items-center text-xs font-medium text-brand-ink hover:opacity-80"
                     >
                       View →
                     </Link>
@@ -381,7 +382,7 @@ function SavedTab() {
           {p.slug && (
             <Link
               href={`/property/${p.slug}`}
-              className="text-xs font-medium text-indigo-600 hover:text-indigo-500 dark:text-indigo-400"
+              className="text-xs font-medium text-brand-ink hover:opacity-80"
             >
               View →
             </Link>

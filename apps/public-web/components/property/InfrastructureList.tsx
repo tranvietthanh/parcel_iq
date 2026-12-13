@@ -100,7 +100,7 @@ export default function InfrastructureList({ infrastructure }: InfrastructureLis
                   href={item.source_url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-indigo-600 hover:text-indigo-700 hover:underline dark:text-indigo-400 dark:hover:text-indigo-300"
+                  className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-brand-ink hover:underline"
                 >
                   Source
                   <span aria-hidden="true">↗</span>

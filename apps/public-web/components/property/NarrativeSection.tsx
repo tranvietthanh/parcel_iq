@@ -44,8 +44,8 @@ export default function NarrativeSection({ narrative }: NarrativeSectionProps) {
             Synthesized intelligence from planning schemes, census data, and market metrics
           </p>
         </div>
-        <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-medium text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
-          <span className="h-1.5 w-1.5 rounded-full bg-indigo-500" aria-hidden="true" />
+        <span className="inline-flex items-center gap-1 rounded-full bg-brand-soft px-2.5 py-1 text-xs font-medium text-brand-ink">
+          <span className="h-1.5 w-1.5 rounded-full bg-brand" aria-hidden="true" />
           Full Report
         </span>
       </div>

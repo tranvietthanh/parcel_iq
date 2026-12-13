@@ -17,7 +17,15 @@ vi.mock("mapbox-gl", () => ({
   },
 }));
 
-import { createMap, getMapBounds, DEFAULT_CENTER, DEFAULT_ZOOM } from "@/lib/mapbox";
+import {
+  createMap,
+  getMapBounds,
+  getMapStyle,
+  DEFAULT_CENTER,
+  DEFAULT_ZOOM,
+  MAP_STYLE,
+  MAP_STYLE_DARK,
+} from "@/lib/mapbox";
 import mapboxgl from "mapbox-gl";
 
 describe("mapbox lib", () => {
@@ -58,5 +66,14 @@ describe("mapbox lib", () => {
 
     const bbox = getMapBounds(mockMap);
     expect(bbox).toEqual([150.0, -34.0, 152.0, -33.0]);
+  });
+
+  it("uses the dark map style when the system is in dark mode", () => {
+    const original = window.matchMedia;
+    window.matchMedia = vi.fn().mockReturnValue({ matches: true }) as unknown as typeof window.matchMedia;
+    expect(getMapStyle()).toBe(MAP_STYLE_DARK);
+    window.matchMedia = vi.fn().mockReturnValue({ matches: false }) as unknown as typeof window.matchMedia;
+    expect(getMapStyle()).toBe(MAP_STYLE);
+    window.matchMedia = original;
   });
 });

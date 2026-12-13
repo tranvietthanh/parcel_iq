@@ -1,25 +1,68 @@
 @import "tailwindcss";
 
+/*
+ * Design tokens. Components use these through the Tailwind colours below
+ * (bg-brand, text-brand-ink, bg-surface, border-line, text-muted …) so the
+ * brand and dark mode are changed in one place.
+ */
 :root {
   --background: #ffffff;
   --foreground: #171717;
-}
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  /* next/font in app/layout.tsx exposes Inter as --font-inter. */
-  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --brand: #2447f5;
+  --brand-hover: #1b36c7;
+  --brand-soft: #eef1ff;
+  --brand-ink: #1f3ddb;
+
+  --surface: #ffffff;
+  --surface-muted: #f4f4f5;
+  --line: #e4e4e7;
+  --muted: #71717a;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
     --background: #0a0a0a;
     --foreground: #ededed;
+
+    --brand: #3b5cff;
+    --brand-hover: #5a77ff;
+    --brand-soft: rgb(36 71 245 / 0.18);
+    --brand-ink: #9db0ff;
+
+    --surface: #18181b;
+    --surface-muted: #27272a;
+    --line: #3f3f46;
+    --muted: #a1a1aa;
   }
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-brand: var(--brand);
+  --color-brand-hover: var(--brand-hover);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-ink: var(--brand-ink);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-line: var(--line);
+  --color-muted: var(--muted);
+  /* next/font in app/layout.tsx exposes Inter as --font-inter. */
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
+}
+
+/*
+ * While the property panel is open (28rem wide from the sm breakpoint),
+ * keep the map's zoom and locate buttons to its left instead of under it.
+ */
+@media (min-width: 40rem) {
+  [data-panel-open="true"] .mapboxgl-ctrl-bottom-right {
+    right: 28rem;
+  }
 }

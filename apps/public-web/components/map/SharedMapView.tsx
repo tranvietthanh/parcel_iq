@@ -107,8 +107,13 @@ export default function SharedMapView({
     [mapInstance, router],
   );
 
+  const panelOpen = Boolean(selectedId);
+  const closePanel = useCallback(() => setSelectedId(null), []);
+
   return (
-    <>
+    // display: contents keeps the layout as before; the attribute lets CSS
+    // move the map controls clear of the property panel while it is open.
+    <div className="contents" data-panel-open={panelOpen ? "true" : "false"}>
       <MapContainer
         pins={results}
         onMapReady={handleMapReady}
@@ -116,7 +121,7 @@ export default function SharedMapView({
         initialBbox={initialBbox}
         initialCoordinates={initialCoordinates}
       />
-      <div className="absolute left-4 right-4 top-4 z-30 flex items-center gap-2 lg:right-auto lg:w-[34rem]">
+      <div className={`absolute left-4 right-4 top-4 z-30 flex items-center gap-2 lg:right-auto lg:w-[34rem] ${panelOpen ? "sm:right-[29rem]" : ""}`}>
         <Link
           href="/"
           aria-label="OZ Property Report home"
@@ -156,12 +161,12 @@ export default function SharedMapView({
           </li>
         </ul>
       </div>
-      <div className="absolute right-4 top-[4.25rem] z-30 lg:top-4">
+      <div className={`absolute right-4 top-[4.25rem] z-30 transition-[right] duration-300 lg:top-4 ${panelOpen ? "sm:right-[29rem]" : ""}`}>
         <UserAvatar />
       </div>
       <PropertyDetail
         propertyId={selectedId}
-        onClose={() => setSelectedId(null)}
+        onClose={closePanel}
         mode="panel"
       />
       {zoneOverlay && (
@@ -173,6 +178,6 @@ export default function SharedMapView({
         />
       )}
       <Toast />
-    </>
+    </div>
   );
 }

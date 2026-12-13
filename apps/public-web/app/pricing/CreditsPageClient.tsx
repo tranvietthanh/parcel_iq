@@ -4,6 +4,8 @@ import { useState } from "react";
 import { useAuth, SignInButton } from "@clerk/nextjs";
 import Link from "next/link";
 import { useApiClient } from "@/lib/api";
+import Button from "@/components/ui/Button";
+import { CheckIcon } from "@/components/ui/icons";
 
 const CREDIT_PURCHASE_ENABLED =
   process.env.NEXT_PUBLIC_CREDIT_PURCHASE_ENABLED === "true";
@@ -115,18 +117,20 @@ function BuyCreditsSection() {
         </p>
       )}
 
-      <button
+      <Button
         id="checkout-btn"
+        block
+        size="lg"
         onClick={handleCheckout}
-        disabled={!isValid || loading}
-        className="w-full rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-indigo-500 dark:hover:bg-indigo-400"
+        disabled={!isValid}
+        loading={loading}
       >
         {loading
           ? "Redirecting to checkout…"
           : isValid
           ? `Buy ${effectiveCredits} credit${effectiveCredits !== 1 ? "s" : ""} — $${effectiveCredits} AUD`
           : `Minimum ${MIN_CREDITS} credits`}
-      </button>
+      </Button>
 
       <p className="mt-3 text-xs text-indigo-500 dark:text-indigo-400">
         Secure checkout via Stripe. Credits are non-refundable.
@@ -165,9 +169,16 @@ export default function CreditsPageClient() {
             Free
           </p>
           <ul className="space-y-2 text-sm text-emerald-800 dark:text-emerald-200">
-            <li>✓ Free credits every day (resets midnight AEST)</li>
-            <li>✓ Download full reports with your free credits</li>
-            <li>✓ Unused daily credits do not roll over</li>
+            {[
+              "Free credits every day (resets midnight AEST)",
+              "Download full reports with your free credits",
+              "Unused daily credits do not roll over",
+            ].map((line) => (
+              <li key={line} className="flex items-start gap-2">
+                <CheckIcon className="mt-0.5 h-4 w-4 shrink-0" />
+                {line}
+              </li>
+            ))}
           </ul>
         </div>
 
@@ -208,12 +219,9 @@ export default function CreditsPageClient() {
               Sign in to purchase additional credits.
             </p>
             <SignInButton mode="modal">
-              <button
-                id="signin-to-buy-btn"
-                className="rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 dark:bg-indigo-500"
-              >
-                Sign In to Buy Credits
-              </button>
+              <Button id="signin-to-buy-btn" size="lg">
+                Sign in to buy credits
+              </Button>
             </SignInButton>
           </div>
         )}

@@ -1,4 +1,5 @@
 import type { RoiScenarios, RoiScenario } from "@/types";
+import { ScaleIcon } from "@/components/ui/icons";
 
 type RoiScenariosSectionProps = {
   roiScenarios: RoiScenarios;
@@ -191,9 +192,7 @@ export default function RoiScenariosSection({ roiScenarios }: RoiScenariosSectio
           className="mt-4 rounded-lg border border-amber-200/80 bg-amber-50/60 p-3.5 text-xs text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-300"
         >
           <div className="flex items-start gap-2">
-            <span className="shrink-0 text-sm" aria-hidden="true">
-              ⚖️
-            </span>
+            <ScaleIcon className="mt-0.5 h-4 w-4 shrink-0" />
             <div className="space-y-1">
               <strong className="font-semibold text-amber-950 dark:text-amber-200">
                 General Financial & Regulatory Disclaimer:
