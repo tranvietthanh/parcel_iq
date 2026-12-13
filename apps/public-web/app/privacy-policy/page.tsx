@@ -257,7 +257,7 @@ export default function PrivacyPolicyPage() {
         <Paragraph>
           <a
             href="mailto:privacy@ozpropertyreport.com.au"
-            className="text-indigo-600 underline underline-offset-2 hover:text-indigo-800 dark:text-indigo-400 dark:hover:text-indigo-300"
+            className="text-brand-ink underline underline-offset-2 hover:opacity-80"
           >
             privacy@ozpropertyreport.com.au
           </a>
@@ -270,7 +270,7 @@ export default function PrivacyPolicyPage() {
           See also our{" "}
           <Link
             href="/terms-of-service"
-            className="font-medium text-indigo-600 underline underline-offset-2 hover:text-indigo-800 dark:text-indigo-400 dark:hover:text-indigo-300"
+            className="font-medium text-brand-ink underline underline-offset-2 hover:opacity-80"
           >
             Terms of Service
           </Link>{" "}

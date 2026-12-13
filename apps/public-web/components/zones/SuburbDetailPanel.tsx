@@ -25,7 +25,7 @@ export default async function SuburbDetailPanel({
       `/api/zones/${zoneId}/summary`,
       getToken,
     );
-  } catch (err: any) {
+  } catch (err) {
     console.error("Error fetching zone summary:", err);
     error = "Unable to load suburb statistics at this time.";
   }

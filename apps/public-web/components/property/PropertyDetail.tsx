@@ -4,6 +4,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SignInButton, useAuth, useUser } from "@clerk/nextjs";
 import { Turnstile, type TurnstileInstance } from "@marsidev/react-turnstile";
 import Spinner from "@/components/ui/Spinner";
+import Button from "@/components/ui/Button";
+import Badge from "@/components/ui/Badge";
+import { FieldList, formatPercent, hasValue } from "@/components/ui/Field";
+import { AlertIcon, CloseIcon } from "@/components/ui/icons";
+import { formatNumber } from "@/lib/format";
 import { useApiClient } from "@/lib/api";
 import { useProperty } from "@/hooks/useProperty";
 import type {
@@ -67,20 +72,35 @@ function DuplicateWarningModal({
   const prevDate = previousDownloadAt
     ? new Date(previousDownloadAt).toLocaleDateString("en-AU", { dateStyle: "medium" })
     : null;
+  const cancelRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    cancelRef.current?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onCancel();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onCancel]);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-      <div className="w-full max-w-md rounded-xl border border-amber-300 bg-white p-6 shadow-2xl dark:border-amber-700 dark:bg-zinc-900">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+      <div
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="duplicate-download-title"
+        className="w-full max-w-md rounded-xl border border-line bg-surface p-6 shadow-2xl"
+      >
         <div className="mb-4 flex items-start gap-3">
-          <span className="mt-0.5 text-2xl" aria-hidden="true">⚠️</span>
+          <span className="mt-0.5 rounded-full bg-amber-50 p-2 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400">
+            <AlertIcon className="h-5 w-5" />
+          </span>
           <div>
-            <h2 className="text-lg font-semibold text-zinc-900 dark:text-white">
+            <h2 id="duplicate-download-title" className="text-lg font-semibold text-zinc-900 dark:text-white">
               You&apos;ve downloaded this before
             </h2>
             {prevDate && (
-              <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-                Last downloaded on {prevDate}
-              </p>
+              <p className="mt-1 text-sm text-muted">Last downloaded on {prevDate}</p>
             )}
           </div>
         </div>
@@ -94,18 +114,12 @@ function DuplicateWarningModal({
           available.
         </p>
         <div className="flex gap-3">
-          <button
-            onClick={onCancel}
-            className="flex-1 rounded-lg border border-zinc-300 px-4 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-600 dark:text-zinc-200 dark:hover:bg-zinc-800"
-          >
+          <Button ref={cancelRef} variant="outline" block onClick={onCancel}>
             Cancel
-          </button>
-          <button
-            onClick={onConfirm}
-            className="flex-1 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500"
-          >
+          </Button>
+          <Button block onClick={onConfirm}>
             Download again
-          </button>
+          </Button>
         </div>
       </div>
     </div>
@@ -188,6 +202,40 @@ export default function PropertyDetail({
   // Duplicate-download modal state
   const [showDuplicateModal, setShowDuplicateModal] = useState(false);
   const [precheckResult, setPrecheckResult] = useState<PrecheckResult | null>(null);
+  const closeDuplicateModal = useCallback(() => setShowDuplicateModal(false), []);
+
+  // Panel focus: move focus into the panel when it opens, give it back to
+  // whatever opened it when it closes, and let Escape close it from anywhere.
+  const panelRef = useRef<HTMLDivElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const returnFocusRef = useRef<HTMLElement | null>(null);
+  const panelOpen = mode === "panel" && Boolean(propertyId);
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  useEffect(() => {
+    if (!panelOpen) return;
+    if (!panelRef.current?.contains(document.activeElement)) {
+      returnFocusRef.current = document.activeElement as HTMLElement | null;
+    }
+    closeButtonRef.current?.focus({ preventScroll: true });
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !panelRef.current?.contains(event.target as Node)) {
+        const target = event.target as HTMLElement | null;
+        // Leave Escape to text fields (the search box clears itself with it).
+        if (target && ["INPUT", "TEXTAREA"].includes(target.tagName)) return;
+        onCloseRef.current?.();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      returnFocusRef.current?.focus?.({ preventScroll: true });
+      returnFocusRef.current = null;
+    };
+  }, [panelOpen]);
 
   const isProcessing =
     !!data?.report_status &&
@@ -451,6 +499,42 @@ export default function PropertyDetail({
   const secondarySchools = asList(education?.secondary_schools).slice(0, 5);
   const overlays = asList(zoning?.overlays).slice(0, 6);
 
+  const schoolLine = (school: Record<string, unknown>) => {
+    const distance = Number(school.distance_km);
+    return Number.isFinite(distance) && school.distance_km != null
+      ? `${String(school.name ?? "Unnamed school")} · ${distance.toFixed(1)} km`
+      : String(school.name ?? "Unnamed school");
+  };
+
+  const connectivityItems = [
+    { label: "NBN technology", value: connectivity?.nbn_tech_type ?? connectivity?.nbn_technology },
+    { label: "Service status", value: connectivity?.nbn_service_status ?? connectivity?.nbn_status },
+  ];
+  const riskItems = [
+    { label: "Flood", value: asRecord(riskFactors?.flood)?.risk ?? riskFactors?.flood_risk },
+    { label: "Bushfire", value: asRecord(riskFactors?.bushfire)?.risk ?? riskFactors?.bushfire_risk },
+  ];
+  const zoningItems = [
+    { label: "Zoning code", value: zoning?.zoning_code },
+    { label: "Zone", value: zoning?.zoning_label },
+  ];
+  const population = Number(demographics?.total_population);
+  const demographicItems = [
+    {
+      label: "Population",
+      value: hasValue(demographics?.total_population) && Number.isFinite(population)
+        ? formatNumber(population)
+        : null,
+    },
+    { label: "Median age", value: demographics?.median_age },
+    { label: "Population growth (yearly)", value: formatPercent(demographics?.population_growth_pct_yoy) },
+    { label: "House price growth (yearly)", value: formatPercent(demographics?.house_price_growth_pct_yoy) },
+  ];
+  const anyFilled = (items: { value: unknown }[]) => items.some((item) => hasValue(item.value));
+  const visibleOverlays = overlays.filter((overlay) => hasValue(overlay.code) || hasValue(overlay.summary));
+
+  const sectionTitle = "mb-3 text-sm font-semibold text-zinc-900 dark:text-white";
+
   const content = (
     <div className="p-4">
       <Turnstile
@@ -467,7 +551,7 @@ export default function PropertyDetail({
           previousDownloadAt={precheckResult.previous_download_at}
           spendableCredits={precheckResult.spendable_credits}
           onConfirm={executeFullDownload}
-          onCancel={() => setShowDuplicateModal(false)}
+          onCancel={closeDuplicateModal}
         />
       )}
 
@@ -478,7 +562,7 @@ export default function PropertyDetail({
       )}
 
       {!isLoading && !data && (
-        <p className="py-8 text-center text-sm text-zinc-500">
+        <p className="py-8 text-center text-sm text-muted">
           {propertyId ? "Report not available" : "No property selected"}
         </p>
       )}
@@ -486,61 +570,61 @@ export default function PropertyDetail({
       {data && (
         <>
           <div className="space-y-6">
-            <div>
-              <h3 className="text-xl font-bold text-zinc-900 dark:text-white">
-                {data.address}
-              </h3>
-              <p className="text-sm text-zinc-500">{data.state}</p>
-              {isProcessing && (
-                <p className="mt-2 text-xs text-blue-600 dark:text-blue-400">
-                  Property data is being processed...
-                </p>
-              )}
-            </div>
+            {(mode === "page" || isProcessing) && (
+              <div>
+                {mode === "page" && (
+                  <>
+                    <h3 className="text-xl font-bold text-zinc-900 dark:text-white">
+                      {data.address}
+                    </h3>
+                    {data.state && <p className="text-sm text-muted">{data.state}</p>}
+                  </>
+                )}
+                {isProcessing && (
+                  <p className="mt-2 text-xs text-brand-ink">
+                    Property data is being processed…
+                  </p>
+                )}
+              </div>
+            )}
 
             {!hasDetailData && !isProcessing && !scrapeRequested && !isFailed && (
-              <div className="rounded-lg border-2 border-dashed border-zinc-300 bg-zinc-50 p-6 text-center dark:border-zinc-700 dark:bg-zinc-800">
+              <div className="rounded-xl border-2 border-dashed border-line bg-surface-muted p-6 text-center">
                 <p className="mb-4 text-sm text-zinc-600 dark:text-zinc-400">
-                  Detailed property information is not yet available. Request a comprehensive
-                  data collection to view education, connectivity, zoning and risk information.
+                  We haven&apos;t built a report for this address yet. Request one and we&apos;ll
+                  collect schools, internet, zoning and risk information for it.
                 </p>
-                <button
-                  onClick={requestPropertyData}
-                  disabled={requestingData}
-                  className="rounded-lg bg-blue-600 px-6 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
-                >
-                  {requestingData ? "Requesting..." : "Request Property Information"}
-                </button>
+                <Button onClick={requestPropertyData} loading={requestingData}>
+                  {requestingData ? "Requesting…" : "Request a report"}
+                </Button>
               </div>
             )}
 
             {(isProcessing || scrapeRequested) && !hasDetailData && !isFailed && (
-              <div className="rounded-lg border border-blue-200 bg-blue-50 p-6 dark:border-blue-800 dark:bg-blue-950">
-                <div className="flex items-center gap-3">
+              <div className="rounded-xl border border-brand/30 bg-brand-soft p-5">
+                <div className="flex items-start gap-3">
                   {!pollTimedOut && <Spinner />}
                   <div>
-                    <h4 className="font-semibold text-blue-900 dark:text-blue-100">
-                      {pollTimedOut ? "Still Processing" : "Data Being Processed"}
+                    <h4 className="font-semibold text-zinc-900 dark:text-white">
+                      {pollTimedOut ? "Still working on it" : "Building your report"}
                     </h4>
-                    <p className="text-sm text-blue-800 dark:text-blue-200">
+                    <p className="mt-1 text-sm text-zinc-700 dark:text-zinc-300">
                       {pollTimedOut
-                        ? "This is taking longer than expected. Please check back in a few minutes."
-                        : "We are collecting comprehensive property information. This typically takes 2-5 minutes."}
+                        ? "This is taking longer than usual. Please check back in a few minutes."
+                        : "We're collecting the property information. This usually takes 2 to 5 minutes."}
                     </p>
                     <div className="mt-4">
                       {!isSignedIn ? (
-                        <div className="flex items-center gap-2">
-                          <p className="text-sm font-medium text-blue-900 dark:text-blue-100">
-                            Sign up or log in to receive an email when this report is ready
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="text-sm font-medium text-zinc-900 dark:text-white">
+                            Sign in to get an email when it&apos;s ready.
                           </p>
                           <SignInButton mode="modal">
-                            <button className="rounded-md bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700">
-                              Sign In
-                            </button>
+                            <Button size="sm">Sign in</Button>
                           </SignInButton>
                         </div>
                       ) : (
-                        <p className="text-sm font-medium text-blue-900 dark:text-blue-100">
+                        <p className="text-sm font-medium text-zinc-900 dark:text-white">
                           We&apos;ll email you{user?.primaryEmailAddress?.emailAddress ? ` at ${user.primaryEmailAddress.emailAddress}` : ""} when your report is ready.
                         </p>
                       )}
@@ -551,42 +635,41 @@ export default function PropertyDetail({
             )}
 
             {isFailed && (
-              <div className="rounded-lg border border-red-200 bg-red-50 p-6 dark:border-red-800 dark:bg-red-950">
+              <div className="rounded-xl border border-red-200 bg-red-50 p-5 dark:border-red-900 dark:bg-red-950/50">
                 <div className="flex items-start gap-3">
-                  <svg className="mt-0.5 h-5 w-5 flex-shrink-0 text-red-600 dark:text-red-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-                  </svg>
+                  <AlertIcon className="mt-0.5 h-5 w-5 flex-shrink-0 text-red-600 dark:text-red-400" />
                   <div>
-                    <h4 className="font-semibold text-red-900 dark:text-red-100">Processing Failed</h4>
-                    <p className="text-sm text-red-800 dark:text-red-200">
-                      We encountered an error while collecting property data. Please try again.
+                    <h4 className="font-semibold text-red-900 dark:text-red-100">We couldn&apos;t build this report</h4>
+                    <p className="mt-1 text-sm text-red-800 dark:text-red-200">
+                      Something went wrong while collecting the property data. Please try again.
                     </p>
-                    <button
+                    <Button
+                      variant="danger"
+                      className="mt-3"
                       onClick={requestPropertyData}
-                      disabled={requestingData}
-                      className="mt-3 rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
+                      loading={requestingData}
                     >
-                      {requestingData ? "Requesting..." : "Try Again"}
-                    </button>
+                      {requestingData ? "Requesting…" : "Try again"}
+                    </Button>
                   </div>
                 </div>
               </div>
             )}
 
-            {education && (
+            {education && (hasValue(education.nearby_schools_summary) || primarySchools.length > 0 || secondarySchools.length > 0) && (
               <section>
-                <h4 className="mb-2 text-sm font-semibold text-zinc-700 dark:text-zinc-300">Education</h4>
-                {typeof education.nearby_schools_summary === "string" && (
+                <h4 className={sectionTitle}>Schools</h4>
+                {typeof education.nearby_schools_summary === "string" && hasValue(education.nearby_schools_summary) && (
                   <p className="mb-3 text-sm text-zinc-600 dark:text-zinc-400">{education.nearby_schools_summary}</p>
                 )}
                 <div className="grid grid-cols-1 gap-3">
                   {primarySchools.length > 0 && (
                     <div>
-                      <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-zinc-500">Primary Schools</p>
+                      <p className="mb-1 text-xs font-medium text-muted">Primary</p>
                       <ul className="space-y-1">
                         {primarySchools.map((school, idx) => (
                           <li key={`primary-${idx}`} className="text-sm text-zinc-700 dark:text-zinc-300">
-                            {String(school.name ?? "Unknown")} ({Number(school.distance_km ?? 0).toFixed(2)} km)
+                            {schoolLine(school)}
                           </li>
                         ))}
                       </ul>
@@ -594,11 +677,11 @@ export default function PropertyDetail({
                   )}
                   {secondarySchools.length > 0 && (
                     <div>
-                      <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-zinc-500">Secondary Schools</p>
+                      <p className="mb-1 text-xs font-medium text-muted">Secondary</p>
                       <ul className="space-y-1">
                         {secondarySchools.map((school, idx) => (
                           <li key={`secondary-${idx}`} className="text-sm text-zinc-700 dark:text-zinc-300">
-                            {String(school.name ?? "Unknown")} ({Number(school.distance_km ?? 0).toFixed(2)} km)
+                            {schoolLine(school)}
                           </li>
                         ))}
                       </ul>
@@ -608,64 +691,30 @@ export default function PropertyDetail({
               </section>
             )}
 
-            {connectivity && (
+            {connectivity && anyFilled(connectivityItems) && (
               <section>
-                <h4 className="mb-2 text-sm font-semibold text-zinc-700 dark:text-zinc-300">Connectivity</h4>
-                <dl className="grid grid-cols-2 gap-2 text-sm">
-                  <div>
-                    <dt className="text-zinc-500">NBN Technology</dt>
-                    <dd className="font-medium text-zinc-900 dark:text-white">
-                      {String(connectivity.nbn_tech_type ?? connectivity.nbn_technology ?? "N/A")}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-zinc-500">Service Status</dt>
-                    <dd className="font-medium text-zinc-900 dark:text-white">
-                      {String(connectivity.nbn_service_status ?? connectivity.nbn_status ?? "N/A")}
-                    </dd>
-                  </div>
-                </dl>
+                <h4 className={sectionTitle}>Internet</h4>
+                <FieldList items={connectivityItems} />
               </section>
             )}
 
-            {riskFactors && (
+            {riskFactors && anyFilled(riskItems) && (
               <section>
-                <h4 className="mb-2 text-sm font-semibold text-zinc-700 dark:text-zinc-300">Risk Factors</h4>
-                <dl className="grid grid-cols-2 gap-2 text-sm">
-                  <div>
-                    <dt className="text-zinc-500">Flood</dt>
-                    <dd className="font-medium text-zinc-900 dark:text-white">
-                      {String(asRecord(riskFactors.flood)?.risk ?? riskFactors.flood_risk ?? "Unknown")}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-zinc-500">Bushfire</dt>
-                    <dd className="font-medium text-zinc-900 dark:text-white">
-                      {String(asRecord(riskFactors.bushfire)?.risk ?? riskFactors.bushfire_risk ?? "Unknown")}
-                    </dd>
-                  </div>
-                </dl>
+                <h4 className={sectionTitle}>Risks</h4>
+                <FieldList items={riskItems} />
               </section>
             )}
 
-            {zoning && (
+            {zoning && (anyFilled(zoningItems) || visibleOverlays.length > 0) && (
               <section>
-                <h4 className="mb-2 text-sm font-semibold text-zinc-700 dark:text-zinc-300">Zoning and Planning</h4>
-                <dl className="grid grid-cols-2 gap-2 text-sm">
-                  <div>
-                    <dt className="text-zinc-500">Zoning Code</dt>
-                    <dd className="font-medium text-zinc-900 dark:text-white">{String(zoning.zoning_code ?? "N/A")}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-zinc-500">Zone Label</dt>
-                    <dd className="font-medium text-zinc-900 dark:text-white">{String(zoning.zoning_label ?? "N/A")}</dd>
-                  </div>
-                </dl>
-                {overlays.length > 0 && (
-                  <ul className="mt-3 space-y-1">
-                    {overlays.map((overlay, idx) => (
-                      <li key={`overlay-${idx}`} className="text-sm text-zinc-700 dark:text-zinc-300">
-                        {String(overlay.code ?? "-")}: {String(overlay.summary ?? "Overlay applies")}
+                <h4 className={sectionTitle}>Zoning and planning</h4>
+                <FieldList items={zoningItems} />
+                {visibleOverlays.length > 0 && (
+                  <ul className="mt-3 space-y-2">
+                    {visibleOverlays.map((overlay, idx) => (
+                      <li key={`overlay-${idx}`} className="flex items-start gap-2 text-sm text-zinc-700 dark:text-zinc-300">
+                        {hasValue(overlay.code) && <Badge tone="brand">{String(overlay.code)}</Badge>}
+                        <span>{hasValue(overlay.summary) ? String(overlay.summary) : "Overlay applies"}</span>
                       </li>
                     ))}
                   </ul>
@@ -673,27 +722,10 @@ export default function PropertyDetail({
               </section>
             )}
 
-            {demographics && (
+            {demographics && anyFilled(demographicItems) && (
               <section>
-                <h4 className="mb-2 text-sm font-semibold text-zinc-700 dark:text-zinc-300">Demographic Snapshot</h4>
-                <dl className="grid grid-cols-2 gap-2 text-sm">
-                  <div>
-                    <dt className="text-zinc-500">Population</dt>
-                    <dd className="font-medium text-zinc-900 dark:text-white">{String(demographics.total_population ?? "N/A")}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-zinc-500">Median Age</dt>
-                    <dd className="font-medium text-zinc-900 dark:text-white">{String(demographics.median_age ?? "N/A")}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-zinc-500">Population YoY</dt>
-                    <dd className="font-medium text-zinc-900 dark:text-white">{String(demographics.population_growth_pct_yoy ?? "N/A")}%</dd>
-                  </div>
-                  <div>
-                    <dt className="text-zinc-500">House Price YoY</dt>
-                    <dd className="font-medium text-zinc-900 dark:text-white">{String(demographics.house_price_growth_pct_yoy ?? "N/A")}%</dd>
-                  </div>
-                </dl>
+                <h4 className={sectionTitle}>Local area</h4>
+                <FieldList items={demographicItems} />
               </section>
             )}
 
@@ -715,7 +747,7 @@ export default function PropertyDetail({
 
         </div>
 
-          <details className="group mt-6 mb-3 rounded-lg bg-zinc-50 px-3 py-2 text-xs text-zinc-500 dark:bg-zinc-800/50 dark:text-zinc-400">
+          <details className="group mt-6 mb-3 rounded-lg bg-surface-muted px-3 py-2 text-xs text-muted">
             <summary className="cursor-pointer list-none">
               General information only, not financial, legal or investment advice.{" "}
               <span className="underline underline-offset-2 group-open:hidden">Details</span>
@@ -730,7 +762,7 @@ export default function PropertyDetail({
           </details>
 
           {/* ── Download actions — always visible once data is loaded ─── */}
-          <div className="rounded-lg border border-zinc-200 p-3 space-y-3 dark:border-zinc-700">
+          <div className="space-y-3 rounded-xl border border-line p-3">
 
             {/* Credit balance badge — shown to signed-in users */}
             {isSignedIn && wallet && (
@@ -742,63 +774,61 @@ export default function PropertyDetail({
                 <p className="text-xs text-zinc-600 dark:text-zinc-400">
                   Sign in to download full reports using your daily free credits.
                 </p>
-                <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                  Anonymous lite downloads today: {liteDownloadsUsedToday}/3
+                <p className="text-xs text-muted">
+                  Free lite downloads today: {liteDownloadsUsedToday} of 3
                 </p>
-                <button
+                <Button
+                  variant="outline"
+                  block
                   onClick={handleLiteDownload}
                   disabled={anonLiteLimitReached || !data?.report_status || isProcessing}
-                  className="w-full rounded-lg border border-zinc-300 px-4 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-600 dark:text-zinc-200 dark:hover:bg-zinc-800"
                 >
-                  Download Lite Report
-                </button>
+                  Download lite report
+                </Button>
                 {liteDownloadError && (
                   <p className="text-xs text-red-600 dark:text-red-400">{liteDownloadError}</p>
                 )}
                 {(!data?.report_status || isProcessing) && (
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                    {isProcessing ? "Lite report will be available once processing completes." : "Request property information above to enable the lite report download."}
+                  <p className="text-xs text-muted">
+                    {isProcessing ? "The lite report will be ready once processing finishes." : "Request a report above to enable the lite download."}
                   </p>
                 )}
               </>
             )}
 
             {isSignedIn ? (
-              <button
+              <Button
                 id="download-full-report-btn"
+                block
                 onClick={handleFullDownloadClick}
-                disabled={reportsUnavailable || downloadLoading}
-                className="w-full rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300"
+                disabled={reportsUnavailable}
+                loading={downloadLoading}
               >
-                {downloadLoading ? "Downloading…" : "Download Full Report (1 credit)"}
-              </button>
+                {downloadLoading ? "Downloading…" : "Download full report (1 credit)"}
+              </Button>
             ) : (
               <SignInButton mode="modal">
-                <button
-                  className="w-full rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300"
-                >
-                  Sign in to download full report
-                </button>
+                <Button block>Sign in to download full report</Button>
               </SignInButton>
             )}
 
             {downloadError && (
-              <div className="rounded-lg border border-red-200 bg-red-50 p-3 dark:border-red-800 dark:bg-red-950">
+              <div className="rounded-lg border border-red-200 bg-red-50 p-3 dark:border-red-900 dark:bg-red-950/50">
                 <p className="text-xs text-red-700 dark:text-red-300">{downloadError}</p>
                 {downloadError.toLowerCase().includes("credit") && (
                   <a
                     href="/pricing"
-                    className="mt-1 inline-block text-xs font-medium text-red-600 hover:text-red-500 dark:text-red-400 underline"
+                    className="mt-1 inline-block text-xs font-medium text-red-600 underline hover:text-red-500 dark:text-red-400"
                   >
-                    View credit options →
+                    View credit options
                   </a>
                 )}
               </div>
             )}
 
             {reportsUnavailable && isSignedIn && (
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                Full report download is unavailable while property data is processing or not ready.
+              <p className="text-xs text-muted">
+                The full report can be downloaded once the property data is ready.
               </p>
             )}
           </div>
@@ -811,24 +841,42 @@ export default function PropertyDetail({
     return content;
   }
 
+  const isOpen = Boolean(propertyId);
+  const panelTitle = data?.address ?? (isLoading ? "Loading property…" : "Property");
+
   return (
     <div
-      className={`fixed right-0 top-0 z-40 h-full w-full max-w-md transform overflow-y-auto bg-white shadow-xl transition-transform duration-300 dark:bg-zinc-900 ${
-        propertyId ? "translate-x-0" : "translate-x-full"
+      ref={panelRef}
+      className={`fixed right-0 top-0 z-40 h-full w-full max-w-md transform overflow-y-auto border-l border-line bg-surface pb-10 shadow-xl transition-transform duration-300 ${
+        isOpen ? "translate-x-0" : "translate-x-full"
       }`}
       role="dialog"
-      aria-label="Property preview"
+      aria-labelledby="property-panel-title"
+      aria-hidden={!isOpen}
+      inert={!isOpen}
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && !showDuplicateModal) onClose?.();
+      }}
     >
-      <div className="sticky top-0 z-10 flex items-center justify-between border-b border-zinc-200 bg-white px-4 py-3 dark:border-zinc-700 dark:bg-zinc-900">
-        <h2 className="text-lg font-semibold text-zinc-900 dark:text-white">Property Details</h2>
+      <div className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-line bg-surface/95 px-4 py-3 backdrop-blur">
+        <div className="min-w-0">
+          <h2
+            id="property-panel-title"
+            className="truncate text-base font-semibold text-zinc-900 dark:text-white"
+            title={data?.address ?? undefined}
+          >
+            {panelTitle}
+          </h2>
+          {data?.state && <p className="text-xs text-muted">{data.state}</p>}
+        </div>
         <button
+          ref={closeButtonRef}
+          type="button"
           onClick={onClose}
-          className="rounded-md p-1 text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+          className="shrink-0 rounded-md p-1 text-muted hover:bg-surface-muted hover:text-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand dark:hover:text-white"
           aria-label="Close panel"
         >
-          <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-          </svg>
+          <CloseIcon className="h-5 w-5" />
         </button>
       </div>
       {content}

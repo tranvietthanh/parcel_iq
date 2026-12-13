@@ -26,9 +26,10 @@ export function getPropertyJsonLd(property: PropertyDetail, slug: string, siteUr
     }
   }
 
-  const additionalProperty: any[] = [];
+  type PropertyValue = { "@type": "PropertyValue"; name: string; value: unknown };
+  const additionalProperty: PropertyValue[] = [];
   if (property.zoning_and_planning) {
-    const zoning = property.zoning_and_planning as Record<string, any>;
+    const zoning = property.zoning_and_planning as Record<string, unknown>;
     if (zoning.zoning_code) {
       additionalProperty.push({
         "@type": "PropertyValue",
@@ -39,9 +40,9 @@ export function getPropertyJsonLd(property: PropertyDetail, slug: string, siteUr
   }
 
   if (property.risk_factors) {
-    const risks = property.risk_factors as Record<string, any>;
+    const risks = property.risk_factors as Record<string, unknown>;
     if (risks.flood) {
-      const flood = typeof risks.flood === "object" ? risks.flood : {};
+      const flood = (typeof risks.flood === "object" ? risks.flood : {}) as Record<string, unknown>;
       const floodRisk = flood.risk || risks.flood_risk;
       if (floodRisk) {
         additionalProperty.push({
@@ -52,7 +53,7 @@ export function getPropertyJsonLd(property: PropertyDetail, slug: string, siteUr
       }
     }
     if (risks.bushfire) {
-      const bushfire = typeof risks.bushfire === "object" ? risks.bushfire : {};
+      const bushfire = (typeof risks.bushfire === "object" ? risks.bushfire : {}) as Record<string, unknown>;
       const bushfireRisk = bushfire.risk || risks.bushfire_risk;
       if (bushfireRisk) {
         additionalProperty.push({
@@ -65,7 +66,7 @@ export function getPropertyJsonLd(property: PropertyDetail, slug: string, siteUr
   }
 
   if (property.connectivity) {
-    const conn = property.connectivity as Record<string, any>;
+    const conn = property.connectivity as Record<string, unknown>;
     const nbnTech = conn.nbn_tech_type || conn.nbn_technology;
     if (nbnTech) {
       additionalProperty.push({
@@ -76,7 +77,7 @@ export function getPropertyJsonLd(property: PropertyDetail, slug: string, siteUr
     }
   }
 
-  const jsonLd: Record<string, any> = {
+  const jsonLd: Record<string, unknown> = {
     "@context": "https://schema.org",
     "@type": "Place",
     "name": addressString,

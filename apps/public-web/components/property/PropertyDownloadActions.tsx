@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { SignInButton, useAuth } from "@clerk/nextjs";
 import { Turnstile, type TurnstileInstance } from "@marsidev/react-turnstile";
+import Button from "@/components/ui/Button";
 
 type WalletSummary = {
   daily_remaining: number;
@@ -171,16 +172,17 @@ export default function PropertyDownloadActions({ propertyId, reportStatus }: Pr
           <p className="text-xs text-zinc-600 dark:text-zinc-400">
             Sign in to download full reports using your daily free credits.
           </p>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400">
-            Anonymous lite downloads today: {liteDownloadsUsedToday}/3
+          <p className="text-xs text-muted">
+            Free lite downloads today: {liteDownloadsUsedToday} of 3
           </p>
-          <button
+          <Button
+            variant="outline"
+            block
             onClick={handleLiteDownload}
             disabled={anonLiteLimitReached || !liteAvailable}
-            className="w-full rounded-lg border border-zinc-300 px-4 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-600 dark:text-zinc-200 dark:hover:bg-zinc-800"
           >
-            Download Lite Report
-          </button>
+            Download lite report
+          </Button>
           {liteDownloadError && (
             <p className="text-xs text-red-600 dark:text-red-400">{liteDownloadError}</p>
           )}
@@ -188,18 +190,12 @@ export default function PropertyDownloadActions({ propertyId, reportStatus }: Pr
       )}
 
       {isSignedIn ? (
-        <button
-          onClick={handleFullDownload}
-          disabled={downloadLoading}
-          className="w-full rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300"
-        >
-          {downloadLoading ? "Downloading…" : "Download Full Report (1 credit)"}
-        </button>
+        <Button block onClick={handleFullDownload} loading={downloadLoading}>
+          {downloadLoading ? "Downloading…" : "Download full report (1 credit)"}
+        </Button>
       ) : (
         <SignInButton mode="modal">
-          <button className="w-full rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300">
-            Sign in to download full report
-          </button>
+          <Button block>Sign in to download full report</Button>
         </SignInButton>
       )}
 
@@ -208,7 +204,7 @@ export default function PropertyDownloadActions({ propertyId, reportStatus }: Pr
           <p className="text-xs text-red-700 dark:text-red-300">{downloadError}</p>
           {downloadError.toLowerCase().includes("credit") && (
             <a href="/pricing" className="mt-1 inline-block text-xs font-medium text-red-600 hover:text-red-500 dark:text-red-400 underline">
-              View credit options →
+              View credit options
             </a>
           )}
         </div>

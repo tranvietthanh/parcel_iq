@@ -215,7 +215,7 @@ export default function TermsOfServicePage() {
           If you have any questions about these Terms, please contact us at{" "}
           <a
             href="mailto:support@ozpropertyreport.com.au"
-            className="text-indigo-600 underline underline-offset-2 hover:text-indigo-800 dark:text-indigo-400 dark:hover:text-indigo-300"
+            className="text-brand-ink underline underline-offset-2 hover:opacity-80"
           >
             support@ozpropertyreport.com.au
           </a>
@@ -229,7 +229,7 @@ export default function TermsOfServicePage() {
           See also our{" "}
           <Link
             href="/privacy-policy"
-            className="font-medium text-indigo-600 underline underline-offset-2 hover:text-indigo-800 dark:text-indigo-400 dark:hover:text-indigo-300"
+            className="font-medium text-brand-ink underline underline-offset-2 hover:opacity-80"
           >
             Privacy Policy
           </Link>{" "}

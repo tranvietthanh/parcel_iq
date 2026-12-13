@@ -9,8 +9,9 @@ import {
 } from "@clerk/nextjs";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useApiClient } from "@/lib/api";
+import Button from "@/components/ui/Button";
 
 type AuthGuardProps = {
   children: ReactNode;
@@ -32,9 +33,7 @@ export default function AuthGuard({ children, fallback }: AuthGuardProps) {
               Sign in to access this content
             </p>
             <SignInButton mode="modal">
-              <button className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700">
-                Sign In
-              </button>
+              <Button>Sign in</Button>
             </SignInButton>
           </div>
         )}
@@ -54,19 +53,21 @@ function NavLinks() {
   const api = useApiClient();
   const [credits, setCredits] = useState<number | null>(null);
 
-  const fetchCredits = useCallback(async () => {
-    if (!isSignedIn) return;
-    try {
-      const w = await api.get<WalletSummary>("/api/credits/me");
-      setCredits(w.total_spendable);
-    } catch {
-      // non-fatal — badge just won't show a number
-    }
-  }, [isSignedIn, api]);
-
   useEffect(() => {
-    fetchCredits();
-  }, [fetchCredits]);
+    if (!isSignedIn) return;
+    let cancelled = false;
+    api
+      .get<WalletSummary>("/api/credits/me")
+      .then((w) => {
+        if (!cancelled) setCredits(w.total_spendable);
+      })
+      .catch(() => {
+        // non-fatal — badge just won't show a number
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isSignedIn, api]);
 
   return (
     <div className="flex items-center gap-1">
@@ -78,7 +79,7 @@ function NavLinks() {
       </Link>
       <Link
         href="/pricing"
-        className="flex items-center gap-1.5 whitespace-nowrap rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-sm font-medium text-indigo-700 shadow-sm transition hover:bg-indigo-100 dark:border-indigo-700 dark:bg-indigo-950 dark:text-indigo-300 dark:hover:bg-indigo-900"
+        className="flex items-center gap-1.5 whitespace-nowrap rounded-full border border-brand/20 bg-brand-soft px-3 py-1.5 text-sm font-medium text-brand-ink shadow-sm transition hover:border-brand/40"
       >
         <svg
           xmlns="http://www.w3.org/2000/svg"

@@ -4,6 +4,7 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useApiClient } from "@/lib/api";
+import { AlertIcon, CheckCircleIcon, XCircleIcon } from "@/components/ui/icons";
 
 type OrderStatus = "PENDING" | "PAID" | "FAILED" | "loading" | "error";
 
@@ -67,14 +68,14 @@ function CreditSuccessContent() {
     <main className="mx-auto max-w-xl px-4 py-20 text-center">
       {status === "loading" && (
         <div className="flex flex-col items-center gap-4">
-          <div className="h-8 w-8 animate-spin rounded-full border-2 border-indigo-300 border-t-indigo-700" />
+          <div className="h-8 w-8 animate-spin rounded-full border-2 border-brand-soft border-t-brand" />
           <p className="text-zinc-500 dark:text-zinc-400">Confirming your payment…</p>
         </div>
       )}
 
       {status === "PAID" && (
         <>
-          <div className="mb-4 text-5xl">🎉</div>
+          <CheckCircleIcon className="mx-auto mb-4 h-12 w-12 text-emerald-500" />
           <h1 className="text-2xl font-bold text-zinc-900 dark:text-white mb-2">Credits added!</h1>
           <p className="text-zinc-500 dark:text-zinc-400 mb-8">
             Your credits have been added to your account and are ready to use.
@@ -82,7 +83,7 @@ function CreditSuccessContent() {
           <div className="flex flex-col gap-3 sm:flex-row sm:justify-center">
             <Link
               href="/"
-              className="rounded-lg bg-indigo-600 px-6 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700"
+              className="rounded-lg bg-brand px-6 py-2.5 text-sm font-semibold text-white hover:bg-brand-hover"
             >
               Search properties
             </Link>
@@ -98,7 +99,7 @@ function CreditSuccessContent() {
 
       {status === "PENDING" && (
         <>
-          <div className="mb-4 text-5xl">⏳</div>
+          <div className="mx-auto mb-4 h-12 w-12 animate-spin rounded-full border-4 border-brand-soft border-t-brand" aria-hidden="true" />
           <h1 className="text-2xl font-bold text-zinc-900 dark:text-white mb-2">Payment received</h1>
           <p className="text-zinc-500 dark:text-zinc-400 mb-6">
             Your payment was successful. Credits may take a moment to appear —
@@ -109,7 +110,7 @@ function CreditSuccessContent() {
           </p>
           <Link
             href="/"
-            className="rounded-lg bg-indigo-600 px-6 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700"
+            className="rounded-lg bg-brand px-6 py-2.5 text-sm font-semibold text-white hover:bg-brand-hover"
           >
             Continue to site
           </Link>
@@ -118,14 +119,14 @@ function CreditSuccessContent() {
 
       {status === "FAILED" && (
         <>
-          <div className="mb-4 text-5xl">❌</div>
+          <XCircleIcon className="mx-auto mb-4 h-12 w-12 text-red-500" />
           <h1 className="text-2xl font-bold text-zinc-900 dark:text-white mb-2">Payment not completed</h1>
           <p className="text-zinc-500 dark:text-zinc-400 mb-8">
             Your payment could not be processed. You have not been charged.
           </p>
           <Link
             href="/pricing"
-            className="rounded-lg bg-indigo-600 px-6 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700"
+            className="rounded-lg bg-brand px-6 py-2.5 text-sm font-semibold text-white hover:bg-brand-hover"
           >
             Try again
           </Link>
@@ -134,7 +135,7 @@ function CreditSuccessContent() {
 
       {status === "error" && (
         <>
-          <div className="mb-4 text-5xl">⚠️</div>
+          <AlertIcon className="mx-auto mb-4 h-12 w-12 text-amber-500" />
           <h1 className="text-2xl font-bold text-zinc-900 dark:text-white mb-2">Something went wrong</h1>
           <p className="text-zinc-500 dark:text-zinc-400 mb-8">
             We couldn&apos;t verify your payment status. If you were charged,
@@ -161,7 +162,7 @@ export default function CreditSuccessPage() {
       fallback={
         <main className="mx-auto max-w-xl px-4 py-20 text-center">
           <div className="flex flex-col items-center gap-4">
-            <div className="h-8 w-8 animate-spin rounded-full border-2 border-indigo-300 border-t-indigo-700" />
+            <div className="h-8 w-8 animate-spin rounded-full border-2 border-brand-soft border-t-brand" />
             <p className="text-zinc-500 dark:text-zinc-400">Loading payment status…</p>
           </div>
         </main>

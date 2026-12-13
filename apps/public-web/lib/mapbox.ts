@@ -6,6 +6,16 @@ const MAPBOX_TOKEN = process.env.NEXT_PUBLIC_MAPBOX_TOKEN ?? "";
 export const DEFAULT_CENTER: [number, number] = [151.21, -33.87];
 export const DEFAULT_ZOOM = 5;
 export const MAP_STYLE = "mapbox://styles/mapbox/light-v11";
+export const MAP_STYLE_DARK = "mapbox://styles/mapbox/dark-v11";
+
+/** Map style that matches the visitor's light or dark system setting. */
+export function getMapStyle(): string {
+  const prefersDark =
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-color-scheme: dark)").matches;
+  return prefersDark ? MAP_STYLE_DARK : MAP_STYLE;
+}
 
 /**
  * Initialise a Mapbox GL JS map instance on the given container element.
@@ -30,7 +40,7 @@ export function createMap(
 
   return new mapboxgl.Map({
     container,
-    style: MAP_STYLE,
+    style: getMapStyle(),
     center: options?.center ?? DEFAULT_CENTER,
     zoom: options?.zoom ?? DEFAULT_ZOOM,
     bounds: boundsObj,

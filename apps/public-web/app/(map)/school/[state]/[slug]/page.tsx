@@ -2,6 +2,12 @@ import { Metadata } from "next";
 import { auth } from "@clerk/nextjs/server";
 import { notFound } from "next/navigation";
 import { serverApiRequest } from "@/lib/api-server";
+import { ApiError } from "@/types";
+
+type ZoneFeature = GeoJSON.Feature<
+  GeoJSON.Geometry,
+  { id?: string; name?: string; bbox?: [number, number, number, number] } | null
+>;
 import SharedMapView from "@/components/map/SharedMapView";
 import ZonePageLayout from "@/components/zones/ZonePageLayout";
 import SchoolDetailPanel from "@/components/zones/SchoolDetailPanel";
@@ -13,12 +19,12 @@ type Props = {
 async function getZoneData(slug: string) {
   try {
     const { getToken } = await auth();
-    return await serverApiRequest<any>(
+    return await serverApiRequest<ZoneFeature>(
       `/api/search/zones/slug/${slug}`,
       getToken,
     );
-  } catch (err: any) {
-    if (err?.status === 404) return null;
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) return null;
     throw err;
   }
 }
@@ -53,7 +59,7 @@ export default async function SchoolSlugPage({ params }: Props) {
   }
   
   const bbox = zone.properties?.bbox;
-  const zoneId = zone.properties?.id;
+  const zoneId = zone.properties?.id ?? "";
   const zoneName = zone.properties?.name || "School";
   const stateUpper = state.toUpperCase();
   

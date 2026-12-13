@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, act } from "@testing-library/react";
+import { render, screen, act, fireEvent } from "@testing-library/react";
 import PropertyDetail from "@/components/property/PropertyDetail";
 import NarrativeSection from "@/components/property/NarrativeSection";
 import TrendAnalysisSection from "@/components/property/TrendAnalysisSection";
@@ -154,7 +154,8 @@ describe("PropertyDetail with Enriched LLM Data", () => {
       render(<PropertyDetail propertyId="prop-123" />);
     });
 
-    expect(screen.getByText("Connectivity")).toBeInTheDocument();
+    expect(screen.getByText("Internet")).toBeInTheDocument();
+    expect(screen.getByText("FTTP")).toBeInTheDocument();
     expect(screen.queryByText("AI Investment Narrative")).not.toBeInTheDocument();
     expect(screen.queryByText("Demographic Trend Analysis")).not.toBeInTheDocument();
     expect(screen.queryByText("Nearby Infrastructure & Pipeline")).not.toBeInTheDocument();
@@ -255,5 +256,45 @@ describe("PropertyDetail disclaimer", () => {
     expect(screen.getByText("GRZ1")).toBeInTheDocument();
     expect(screen.queryByText(/I understand/i)).toBeNull();
     expect(screen.getByText(/General information only/i)).toBeInTheDocument();
+  });
+});
+
+describe("PropertyDetail panel", () => {
+  it("titles the panel with the address, hides empty values and closes on Escape", async () => {
+    mockPropertyData = {
+      id: "prop-789",
+      address: "5 Example Road, Clayton VIC 3168",
+      state: "VIC",
+      report_status: "READY",
+      latitude: -37.9,
+      longitude: 145.1,
+      connectivity: { nbn_tech_type: "FTTP", nbn_service_status: "N/A" },
+      risk_factors: { flood_risk: "Unknown", bushfire_risk: null },
+      demographic_snapshot: {
+        total_population: 12345,
+        median_age: null,
+        population_growth_pct_yoy: 2.345,
+        house_price_growth_pct_yoy: "N/A",
+      },
+    } as unknown as PropertyDetailType;
+    const onClose = vi.fn();
+    await act(async () => {
+      render(<PropertyDetail propertyId="prop-789" onClose={onClose} />);
+    });
+
+    expect(screen.getByRole("dialog", { name: "5 Example Road, Clayton VIC 3168" })).toBeInTheDocument();
+    expect(screen.queryByText("Property Details")).toBeNull();
+    expect(screen.queryByText("N/A")).toBeNull();
+    expect(screen.queryByText(/N\/A%/)).toBeNull();
+    expect(screen.queryByText("Service status")).toBeNull();
+    // Every risk value is unknown, so the whole section is left out.
+    expect(screen.queryByText("Risks")).toBeNull();
+    expect(screen.getByText("12,345")).toBeInTheDocument();
+    expect(screen.getByText("+2.3%")).toBeInTheDocument();
+    expect(screen.queryByText("Median age")).toBeNull();
+    expect(screen.getByRole("button", { name: "Close panel" })).toHaveFocus();
+
+    fireEvent.keyDown(screen.getByRole("button", { name: "Close panel" }), { key: "Escape" });
+    expect(onClose).toHaveBeenCalled();
   });
 });
