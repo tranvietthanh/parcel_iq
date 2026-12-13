@@ -35,7 +35,12 @@ async def test_sync_user_success():
 
     assert resp.status_code == 200
     assert resp.json() == {"synced": True}
-    mock_db.execute.assert_called_once()
+    # Sync upserts the user, then makes sure their credit wallet exists.
+    assert mock_db.execute.call_count == 2
+    user_sql = mock_db.execute.call_args_list[0].args[0]
+    wallet_sql = mock_db.execute.call_args_list[1].args[0]
+    assert "INSERT INTO users" in user_sql
+    assert "INSERT INTO user_credit_wallet" in wallet_sql
 
 
 @pytest.mark.asyncio

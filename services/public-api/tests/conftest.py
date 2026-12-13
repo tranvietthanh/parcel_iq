@@ -16,7 +16,13 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 
 from app.config import settings
-from app.dependencies import get_db, require_auth, verify_clerk_token
+from app.dependencies import (
+    get_current_user,
+    get_db,
+    get_optional_user,
+    require_auth,
+    verify_clerk_token,
+)
 from app.main import app
 
 # ── Fake user data ────────────────────────────────────────────────────────────
@@ -82,9 +88,16 @@ def authed_client(mock_db):
     async def _override_verify():
         return FAKE_JWT_PAYLOAD
 
+    async def _override_user():
+        return fake_user
+
     app.dependency_overrides[get_db] = _override_db
     app.dependency_overrides[require_auth] = _override_auth
     app.dependency_overrides[verify_clerk_token] = _override_verify
+    # Resolve the user directly so mock_db results stay with the endpoint under
+    # test (get_current_user would otherwise consume the first fetchrow call).
+    app.dependency_overrides[get_current_user] = _override_user
+    app.dependency_overrides[get_optional_user] = _override_user
 
     transport = ASGITransport(app=app)
     client = AsyncClient(transport=transport, base_url="http://test")
