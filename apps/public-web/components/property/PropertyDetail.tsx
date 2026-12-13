@@ -161,7 +161,6 @@ export default function PropertyDetail({
   const { isSignedIn, getToken } = useAuth();
   const { user } = useUser();
 
-  const [acknowledged, setAcknowledged] = useState(false);
   const [requestingData, setRequestingData] = useState(false);
   const [scrapeRequested, setScrapeRequested] = useState(false);
   const [pollTimedOut, setPollTimedOut] = useState(false);
@@ -251,14 +250,12 @@ export default function PropertyDetail({
   // Reset on property change
   useEffect(() => {
     if (!propertyId || typeof window === "undefined") {
-      setAcknowledged(false);
       setScrapeRequested(false);
       setDownloadError(null);
       setLiteDownloadError(null);
       setPrecheckResult(null);
       return;
     }
-    setAcknowledged(localStorage.getItem("ack_general_disclaimer") === "true");
     setScrapeRequested(false);
     setDownloadError(null);
     setLiteDownloadError(null);
@@ -488,263 +485,249 @@ export default function PropertyDetail({
 
       {data && (
         <>
-          {!acknowledged && (
-            <div className="mx-auto max-w-2xl rounded-lg border border-amber-200 bg-amber-50 p-6 dark:border-amber-800 dark:bg-amber-950">
-              <h3 className="mb-3 text-lg font-semibold text-amber-900 dark:text-amber-100">
-                Important Disclaimer
+          <div className="space-y-6">
+            <div>
+              <h3 className="text-xl font-bold text-zinc-900 dark:text-white">
+                {data.address}
               </h3>
-              <p className="mb-4 text-sm leading-relaxed text-amber-800 dark:text-amber-200">
-                This report is provided for <strong>general information only</strong>.
-                OZ Property Report aggregates data from publicly available sources and does not
-                guarantee its accuracy, completeness, or timeliness. This report does
-                not constitute financial, legal, or investment advice. Always seek
-                independent professional advice before making investment decisions.
-                OZ Property Report accepts no liability for decisions made based on this
-                information.
-              </p>
-              <button
-                onClick={() => {
-                  localStorage.setItem("ack_general_disclaimer", "true");
-                  setAcknowledged(true);
-                }}
-                className="rounded-lg bg-amber-600 px-4 py-2 text-sm font-medium text-white hover:bg-amber-700"
-              >
-                I understand - show the report
-              </button>
+              <p className="text-sm text-zinc-500">{data.state}</p>
+              {isProcessing && (
+                <p className="mt-2 text-xs text-blue-600 dark:text-blue-400">
+                  Property data is being processed...
+                </p>
+              )}
             </div>
-          )}
 
-          {acknowledged && (
-            <div className="space-y-6">
-              <div>
-                <h3 className="text-xl font-bold text-zinc-900 dark:text-white">
-                  {data.address}
-                </h3>
-                <p className="text-sm text-zinc-500">{data.state}</p>
-                {isProcessing && (
-                  <p className="mt-2 text-xs text-blue-600 dark:text-blue-400">
-                    Property data is being processed...
-                  </p>
-                )}
+            {!hasDetailData && !isProcessing && !scrapeRequested && !isFailed && (
+              <div className="rounded-lg border-2 border-dashed border-zinc-300 bg-zinc-50 p-6 text-center dark:border-zinc-700 dark:bg-zinc-800">
+                <p className="mb-4 text-sm text-zinc-600 dark:text-zinc-400">
+                  Detailed property information is not yet available. Request a comprehensive
+                  data collection to view education, connectivity, zoning and risk information.
+                </p>
+                <button
+                  onClick={requestPropertyData}
+                  disabled={requestingData}
+                  className="rounded-lg bg-blue-600 px-6 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                >
+                  {requestingData ? "Requesting..." : "Request Property Information"}
+                </button>
               </div>
+            )}
 
-              {!hasDetailData && !isProcessing && !scrapeRequested && !isFailed && (
-                <div className="rounded-lg border-2 border-dashed border-zinc-300 bg-zinc-50 p-6 text-center dark:border-zinc-700 dark:bg-zinc-800">
-                  <p className="mb-4 text-sm text-zinc-600 dark:text-zinc-400">
-                    Detailed property information is not yet available. Request a comprehensive
-                    data collection to view education, connectivity, zoning and risk information.
-                  </p>
-                  <button
-                    onClick={requestPropertyData}
-                    disabled={requestingData}
-                    className="rounded-lg bg-blue-600 px-6 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
-                  >
-                    {requestingData ? "Requesting..." : "Request Property Information"}
-                  </button>
-                </div>
-              )}
-
-              {(isProcessing || scrapeRequested) && !hasDetailData && !isFailed && (
-                <div className="rounded-lg border border-blue-200 bg-blue-50 p-6 dark:border-blue-800 dark:bg-blue-950">
-                  <div className="flex items-center gap-3">
-                    {!pollTimedOut && <Spinner />}
-                    <div>
-                      <h4 className="font-semibold text-blue-900 dark:text-blue-100">
-                        {pollTimedOut ? "Still Processing" : "Data Being Processed"}
-                      </h4>
-                      <p className="text-sm text-blue-800 dark:text-blue-200">
-                        {pollTimedOut
-                          ? "This is taking longer than expected. Please check back in a few minutes."
-                          : "We are collecting comprehensive property information. This typically takes 2-5 minutes."}
-                      </p>
-                      <div className="mt-4">
-                        {!isSignedIn ? (
-                          <div className="flex items-center gap-2">
-                            <p className="text-sm font-medium text-blue-900 dark:text-blue-100">
-                              Sign up or log in to receive an email when this report is ready
-                            </p>
-                            <SignInButton mode="modal">
-                              <button className="rounded-md bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700">
-                                Sign In
-                              </button>
-                            </SignInButton>
-                          </div>
-                        ) : (
+            {(isProcessing || scrapeRequested) && !hasDetailData && !isFailed && (
+              <div className="rounded-lg border border-blue-200 bg-blue-50 p-6 dark:border-blue-800 dark:bg-blue-950">
+                <div className="flex items-center gap-3">
+                  {!pollTimedOut && <Spinner />}
+                  <div>
+                    <h4 className="font-semibold text-blue-900 dark:text-blue-100">
+                      {pollTimedOut ? "Still Processing" : "Data Being Processed"}
+                    </h4>
+                    <p className="text-sm text-blue-800 dark:text-blue-200">
+                      {pollTimedOut
+                        ? "This is taking longer than expected. Please check back in a few minutes."
+                        : "We are collecting comprehensive property information. This typically takes 2-5 minutes."}
+                    </p>
+                    <div className="mt-4">
+                      {!isSignedIn ? (
+                        <div className="flex items-center gap-2">
                           <p className="text-sm font-medium text-blue-900 dark:text-blue-100">
-                            We&apos;ll email you{user?.primaryEmailAddress?.emailAddress ? ` at ${user.primaryEmailAddress.emailAddress}` : ""} when your report is ready.
+                            Sign up or log in to receive an email when this report is ready
                           </p>
-                        )}
-                      </div>
+                          <SignInButton mode="modal">
+                            <button className="rounded-md bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700">
+                              Sign In
+                            </button>
+                          </SignInButton>
+                        </div>
+                      ) : (
+                        <p className="text-sm font-medium text-blue-900 dark:text-blue-100">
+                          We&apos;ll email you{user?.primaryEmailAddress?.emailAddress ? ` at ${user.primaryEmailAddress.emailAddress}` : ""} when your report is ready.
+                        </p>
+                      )}
                     </div>
                   </div>
                 </div>
-              )}
+              </div>
+            )}
 
-              {isFailed && (
-                <div className="rounded-lg border border-red-200 bg-red-50 p-6 dark:border-red-800 dark:bg-red-950">
-                  <div className="flex items-start gap-3">
-                    <svg className="mt-0.5 h-5 w-5 flex-shrink-0 text-red-600 dark:text-red-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-                    </svg>
-                    <div>
-                      <h4 className="font-semibold text-red-900 dark:text-red-100">Processing Failed</h4>
-                      <p className="text-sm text-red-800 dark:text-red-200">
-                        We encountered an error while collecting property data. Please try again.
-                      </p>
-                      <button
-                        onClick={requestPropertyData}
-                        disabled={requestingData}
-                        className="mt-3 rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
-                      >
-                        {requestingData ? "Requesting..." : "Try Again"}
-                      </button>
-                    </div>
+            {isFailed && (
+              <div className="rounded-lg border border-red-200 bg-red-50 p-6 dark:border-red-800 dark:bg-red-950">
+                <div className="flex items-start gap-3">
+                  <svg className="mt-0.5 h-5 w-5 flex-shrink-0 text-red-600 dark:text-red-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                  </svg>
+                  <div>
+                    <h4 className="font-semibold text-red-900 dark:text-red-100">Processing Failed</h4>
+                    <p className="text-sm text-red-800 dark:text-red-200">
+                      We encountered an error while collecting property data. Please try again.
+                    </p>
+                    <button
+                      onClick={requestPropertyData}
+                      disabled={requestingData}
+                      className="mt-3 rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
+                    >
+                      {requestingData ? "Requesting..." : "Try Again"}
+                    </button>
                   </div>
                 </div>
-              )}
+              </div>
+            )}
 
-              {education && (
-                <section>
-                  <h4 className="mb-2 text-sm font-semibold text-zinc-700 dark:text-zinc-300">Education</h4>
-                  {typeof education.nearby_schools_summary === "string" && (
-                    <p className="mb-3 text-sm text-zinc-600 dark:text-zinc-400">{education.nearby_schools_summary}</p>
+            {education && (
+              <section>
+                <h4 className="mb-2 text-sm font-semibold text-zinc-700 dark:text-zinc-300">Education</h4>
+                {typeof education.nearby_schools_summary === "string" && (
+                  <p className="mb-3 text-sm text-zinc-600 dark:text-zinc-400">{education.nearby_schools_summary}</p>
+                )}
+                <div className="grid grid-cols-1 gap-3">
+                  {primarySchools.length > 0 && (
+                    <div>
+                      <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-zinc-500">Primary Schools</p>
+                      <ul className="space-y-1">
+                        {primarySchools.map((school, idx) => (
+                          <li key={`primary-${idx}`} className="text-sm text-zinc-700 dark:text-zinc-300">
+                            {String(school.name ?? "Unknown")} ({Number(school.distance_km ?? 0).toFixed(2)} km)
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
                   )}
-                  <div className="grid grid-cols-1 gap-3">
-                    {primarySchools.length > 0 && (
-                      <div>
-                        <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-zinc-500">Primary Schools</p>
-                        <ul className="space-y-1">
-                          {primarySchools.map((school, idx) => (
-                            <li key={`primary-${idx}`} className="text-sm text-zinc-700 dark:text-zinc-300">
-                              {String(school.name ?? "Unknown")} ({Number(school.distance_km ?? 0).toFixed(2)} km)
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-                    {secondarySchools.length > 0 && (
-                      <div>
-                        <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-zinc-500">Secondary Schools</p>
-                        <ul className="space-y-1">
-                          {secondarySchools.map((school, idx) => (
-                            <li key={`secondary-${idx}`} className="text-sm text-zinc-700 dark:text-zinc-300">
-                              {String(school.name ?? "Unknown")} ({Number(school.distance_km ?? 0).toFixed(2)} km)
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
+                  {secondarySchools.length > 0 && (
+                    <div>
+                      <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-zinc-500">Secondary Schools</p>
+                      <ul className="space-y-1">
+                        {secondarySchools.map((school, idx) => (
+                          <li key={`secondary-${idx}`} className="text-sm text-zinc-700 dark:text-zinc-300">
+                            {String(school.name ?? "Unknown")} ({Number(school.distance_km ?? 0).toFixed(2)} km)
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+              </section>
+            )}
+
+            {connectivity && (
+              <section>
+                <h4 className="mb-2 text-sm font-semibold text-zinc-700 dark:text-zinc-300">Connectivity</h4>
+                <dl className="grid grid-cols-2 gap-2 text-sm">
+                  <div>
+                    <dt className="text-zinc-500">NBN Technology</dt>
+                    <dd className="font-medium text-zinc-900 dark:text-white">
+                      {String(connectivity.nbn_tech_type ?? connectivity.nbn_technology ?? "N/A")}
+                    </dd>
                   </div>
-                </section>
-              )}
+                  <div>
+                    <dt className="text-zinc-500">Service Status</dt>
+                    <dd className="font-medium text-zinc-900 dark:text-white">
+                      {String(connectivity.nbn_service_status ?? connectivity.nbn_status ?? "N/A")}
+                    </dd>
+                  </div>
+                </dl>
+              </section>
+            )}
 
-              {connectivity && (
-                <section>
-                  <h4 className="mb-2 text-sm font-semibold text-zinc-700 dark:text-zinc-300">Connectivity</h4>
-                  <dl className="grid grid-cols-2 gap-2 text-sm">
-                    <div>
-                      <dt className="text-zinc-500">NBN Technology</dt>
-                      <dd className="font-medium text-zinc-900 dark:text-white">
-                        {String(connectivity.nbn_tech_type ?? connectivity.nbn_technology ?? "N/A")}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-zinc-500">Service Status</dt>
-                      <dd className="font-medium text-zinc-900 dark:text-white">
-                        {String(connectivity.nbn_service_status ?? connectivity.nbn_status ?? "N/A")}
-                      </dd>
-                    </div>
-                  </dl>
-                </section>
-              )}
+            {riskFactors && (
+              <section>
+                <h4 className="mb-2 text-sm font-semibold text-zinc-700 dark:text-zinc-300">Risk Factors</h4>
+                <dl className="grid grid-cols-2 gap-2 text-sm">
+                  <div>
+                    <dt className="text-zinc-500">Flood</dt>
+                    <dd className="font-medium text-zinc-900 dark:text-white">
+                      {String(asRecord(riskFactors.flood)?.risk ?? riskFactors.flood_risk ?? "Unknown")}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-zinc-500">Bushfire</dt>
+                    <dd className="font-medium text-zinc-900 dark:text-white">
+                      {String(asRecord(riskFactors.bushfire)?.risk ?? riskFactors.bushfire_risk ?? "Unknown")}
+                    </dd>
+                  </div>
+                </dl>
+              </section>
+            )}
 
-              {riskFactors && (
-                <section>
-                  <h4 className="mb-2 text-sm font-semibold text-zinc-700 dark:text-zinc-300">Risk Factors</h4>
-                  <dl className="grid grid-cols-2 gap-2 text-sm">
-                    <div>
-                      <dt className="text-zinc-500">Flood</dt>
-                      <dd className="font-medium text-zinc-900 dark:text-white">
-                        {String(asRecord(riskFactors.flood)?.risk ?? riskFactors.flood_risk ?? "Unknown")}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-zinc-500">Bushfire</dt>
-                      <dd className="font-medium text-zinc-900 dark:text-white">
-                        {String(asRecord(riskFactors.bushfire)?.risk ?? riskFactors.bushfire_risk ?? "Unknown")}
-                      </dd>
-                    </div>
-                  </dl>
-                </section>
-              )}
+            {zoning && (
+              <section>
+                <h4 className="mb-2 text-sm font-semibold text-zinc-700 dark:text-zinc-300">Zoning and Planning</h4>
+                <dl className="grid grid-cols-2 gap-2 text-sm">
+                  <div>
+                    <dt className="text-zinc-500">Zoning Code</dt>
+                    <dd className="font-medium text-zinc-900 dark:text-white">{String(zoning.zoning_code ?? "N/A")}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-zinc-500">Zone Label</dt>
+                    <dd className="font-medium text-zinc-900 dark:text-white">{String(zoning.zoning_label ?? "N/A")}</dd>
+                  </div>
+                </dl>
+                {overlays.length > 0 && (
+                  <ul className="mt-3 space-y-1">
+                    {overlays.map((overlay, idx) => (
+                      <li key={`overlay-${idx}`} className="text-sm text-zinc-700 dark:text-zinc-300">
+                        {String(overlay.code ?? "-")}: {String(overlay.summary ?? "Overlay applies")}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            )}
 
-              {zoning && (
-                <section>
-                  <h4 className="mb-2 text-sm font-semibold text-zinc-700 dark:text-zinc-300">Zoning and Planning</h4>
-                  <dl className="grid grid-cols-2 gap-2 text-sm">
-                    <div>
-                      <dt className="text-zinc-500">Zoning Code</dt>
-                      <dd className="font-medium text-zinc-900 dark:text-white">{String(zoning.zoning_code ?? "N/A")}</dd>
-                    </div>
-                    <div>
-                      <dt className="text-zinc-500">Zone Label</dt>
-                      <dd className="font-medium text-zinc-900 dark:text-white">{String(zoning.zoning_label ?? "N/A")}</dd>
-                    </div>
-                  </dl>
-                  {overlays.length > 0 && (
-                    <ul className="mt-3 space-y-1">
-                      {overlays.map((overlay, idx) => (
-                        <li key={`overlay-${idx}`} className="text-sm text-zinc-700 dark:text-zinc-300">
-                          {String(overlay.code ?? "-")}: {String(overlay.summary ?? "Overlay applies")}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </section>
-              )}
+            {demographics && (
+              <section>
+                <h4 className="mb-2 text-sm font-semibold text-zinc-700 dark:text-zinc-300">Demographic Snapshot</h4>
+                <dl className="grid grid-cols-2 gap-2 text-sm">
+                  <div>
+                    <dt className="text-zinc-500">Population</dt>
+                    <dd className="font-medium text-zinc-900 dark:text-white">{String(demographics.total_population ?? "N/A")}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-zinc-500">Median Age</dt>
+                    <dd className="font-medium text-zinc-900 dark:text-white">{String(demographics.median_age ?? "N/A")}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-zinc-500">Population YoY</dt>
+                    <dd className="font-medium text-zinc-900 dark:text-white">{String(demographics.population_growth_pct_yoy ?? "N/A")}%</dd>
+                  </div>
+                  <div>
+                    <dt className="text-zinc-500">House Price YoY</dt>
+                    <dd className="font-medium text-zinc-900 dark:text-white">{String(demographics.house_price_growth_pct_yoy ?? "N/A")}%</dd>
+                  </div>
+                </dl>
+              </section>
+            )}
 
-              {demographics && (
-                <section>
-                  <h4 className="mb-2 text-sm font-semibold text-zinc-700 dark:text-zinc-300">Demographic Snapshot</h4>
-                  <dl className="grid grid-cols-2 gap-2 text-sm">
-                    <div>
-                      <dt className="text-zinc-500">Population</dt>
-                      <dd className="font-medium text-zinc-900 dark:text-white">{String(demographics.total_population ?? "N/A")}</dd>
-                    </div>
-                    <div>
-                      <dt className="text-zinc-500">Median Age</dt>
-                      <dd className="font-medium text-zinc-900 dark:text-white">{String(demographics.median_age ?? "N/A")}</dd>
-                    </div>
-                    <div>
-                      <dt className="text-zinc-500">Population YoY</dt>
-                      <dd className="font-medium text-zinc-900 dark:text-white">{String(demographics.population_growth_pct_yoy ?? "N/A")}%</dd>
-                    </div>
-                    <div>
-                      <dt className="text-zinc-500">House Price YoY</dt>
-                      <dd className="font-medium text-zinc-900 dark:text-white">{String(demographics.house_price_growth_pct_yoy ?? "N/A")}%</dd>
-                    </div>
-                  </dl>
-                </section>
-              )}
+            {data?.narrative && (
+              <NarrativeSection narrative={data.narrative} />
+            )}
 
-              {data?.narrative && (
-                <NarrativeSection narrative={data.narrative} />
-              )}
+            {data?.demographic_trend_analysis && (
+              <TrendAnalysisSection analysis={data.demographic_trend_analysis} />
+            )}
 
-              {data?.demographic_trend_analysis && (
-                <TrendAnalysisSection analysis={data.demographic_trend_analysis} />
-              )}
+            {data?.infrastructure && data.infrastructure.length > 0 && (
+              <InfrastructureList infrastructure={data.infrastructure} />
+            )}
 
-              {data?.infrastructure && data.infrastructure.length > 0 && (
-                <InfrastructureList infrastructure={data.infrastructure} />
-              )}
+            {data?.roi_scenarios && (
+              <RoiScenariosSection roiScenarios={data.roi_scenarios} />
+            )}
 
-              {data?.roi_scenarios && (
-                <RoiScenariosSection roiScenarios={data.roi_scenarios} />
-              )}
+        </div>
 
-            </div>
-          )}
+          <details className="group mt-6 mb-3 rounded-lg bg-zinc-50 px-3 py-2 text-xs text-zinc-500 dark:bg-zinc-800/50 dark:text-zinc-400">
+            <summary className="cursor-pointer list-none">
+              General information only, not financial, legal or investment advice.{" "}
+              <span className="underline underline-offset-2 group-open:hidden">Details</span>
+            </summary>
+            <p className="mt-2 leading-relaxed">
+              OZ Property Report aggregates data from publicly available sources and does not
+              guarantee its accuracy, completeness, or timeliness. This report does not
+              constitute financial, legal, or investment advice. Always seek independent
+              professional advice before making investment decisions. OZ Property Report
+              accepts no liability for decisions made based on this information.
+            </p>
+          </details>
 
           {/* ── Download actions — always visible once data is loaded ─── */}
           <div className="rounded-lg border border-zinc-200 p-3 space-y-3 dark:border-zinc-700">

@@ -19,11 +19,14 @@ export function usePropertySearch(bbox: BBox | null, query?: string, zoneId?: st
       ? `/api/search?q=${encodeURIComponent(query)}`
       : null;
 
-  const { data, error, isLoading } = useSWR<PropertyPin[] | SearchSuggestion[]>(
+  const { data, error, isLoading, isValidating } = useSWR<PropertyPin[] | SearchSuggestion[]>(
     key,
     (url: string) => api.get(url),
     {
       revalidateOnFocus: false,
+      // Keep the current pins on screen while the next viewport loads,
+      // instead of clearing the map on every pan.
+      keepPreviousData: true,
       dedupingInterval: 1000,
       onErrorRetry: (error, _key, _config, revalidate, { retryCount }) => {
         // Never retry client errors (e.g. 400/403) to avoid request storms from map viewport updates.
@@ -44,6 +47,7 @@ export function usePropertySearch(bbox: BBox | null, query?: string, zoneId?: st
     results: data ?? [],
     error,
     isLoading,
+    isFetching: isValidating,
   };
 }
 

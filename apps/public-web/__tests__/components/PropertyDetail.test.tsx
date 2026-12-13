@@ -236,3 +236,24 @@ describe("Individual Section Components", () => {
     );
   });
 });
+
+describe("PropertyDetail disclaimer", () => {
+  it("shows the report straight away with an inline disclaimer, no acknowledgement gate", () => {
+    localStorage.removeItem("ack_general_disclaimer");
+    mockPropertyData = {
+      id: "prop-456",
+      address: "1 Test Street, Richmond VIC 3121",
+      state: "VIC",
+      report_status: "READY",
+      latitude: -37.8,
+      longitude: 145.0,
+      zoning_and_planning: { zoning_code: "GRZ1", zoning_label: "General Residential" },
+    } as unknown as PropertyDetailType;
+    render(<PropertyDetail propertyId="prop-456" mode="page" />);
+
+    expect(screen.getByText("1 Test Street, Richmond VIC 3121")).toBeInTheDocument();
+    expect(screen.getByText("GRZ1")).toBeInTheDocument();
+    expect(screen.queryByText(/I understand/i)).toBeNull();
+    expect(screen.getByText(/General information only/i)).toBeInTheDocument();
+  });
+});

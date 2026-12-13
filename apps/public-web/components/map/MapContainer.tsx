@@ -19,6 +19,12 @@ const CLUSTER_LAYER = "clusters";
 const CLUSTER_COUNT_LAYER = "cluster-count";
 const UNCLUSTERED_LAYER = "unclustered-point";
 
+/** Pin colours, shared with the map legend in SharedMapView. */
+export const PIN_COLOURS = {
+  reportReady: "#16a34a",
+  onRequest: "#2447f5",
+} as const;
+
 export default function MapContainer({
   pins,
   onMapReady,
@@ -39,6 +45,16 @@ export default function MapContainer({
       zoom: initialCoordinates ? 16 : undefined,
     });
 
+    map.addControl(new mapboxgl.NavigationControl({ showCompass: false }), "bottom-right");
+    map.addControl(
+      new mapboxgl.GeolocateControl({
+        positionOptions: { enableHighAccuracy: true },
+        trackUserLocation: false,
+        showUserHeading: false,
+      }),
+      "bottom-right",
+    );
+
     map.on("load", () => {
       // Add clustered source
       map.addSource(SOURCE_ID, {
@@ -56,15 +72,18 @@ export default function MapContainer({
         source: SOURCE_ID,
         filter: ["has", "point_count"],
         paint: {
+          // Brand blue in three depths: lighter for small clusters.
           "circle-color": [
             "step",
             ["get", "point_count"],
-            "#51bbd6",
+            "#a5b4fc",
             50,
-            "#f1f075",
+            "#6d84f8",
             200,
-            "#f28cb1",
+            "#2447f5",
           ],
+          "circle-stroke-width": 2,
+          "circle-stroke-color": "#ffffff",
           "circle-radius": [
             "step",
             ["get", "point_count"],
@@ -87,6 +106,15 @@ export default function MapContainer({
           "text-field": ["get", "point_count_abbreviated"],
           "text-size": 12,
         },
+        paint: {
+          "text-color": [
+            "step",
+            ["get", "point_count"],
+            "#1e2a78",
+            50,
+            "#ffffff",
+          ],
+        },
       });
 
       // Individual pins
@@ -99,8 +127,8 @@ export default function MapContainer({
           "circle-color": [
             "case",
             ["!=", ["get", "report_status"], null],
-            "#22c55e", // green — has a report
-            "#f97316", // orange — no report
+            PIN_COLOURS.reportReady, // has a report
+            PIN_COLOURS.onRequest, // no report yet
           ],
           "circle-radius": 8,
           "circle-stroke-width": 2,
@@ -149,9 +177,13 @@ export default function MapContainer({
           while (Math.abs(e.lngLat.lng - coordinates[0]) > 180) {
             coordinates[0] += e.lngLat.lng > coordinates[0] ? 360 : -360;
           }
+          // Build the label as text, never HTML: addresses come from scraped data.
+          const label = document.createElement("div");
+          label.className = "px-2 py-1 text-sm font-medium text-zinc-900";
+          label.textContent = String(feature.properties.address);
           popup
             .setLngLat(coordinates as [number, number])
-            .setHTML(`<div class="px-2 py-1 text-sm font-medium text-zinc-900">${feature.properties.address}</div>`)
+            .setDOMContent(label)
             .addTo(map);
         }
       });
