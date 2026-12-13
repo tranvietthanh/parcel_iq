@@ -2,7 +2,7 @@ import React from "react";
 import { auth } from "@clerk/nextjs/server";
 import { serverApiRequest } from "@/lib/api-server";
 import { formatNumber } from "@/lib/format";
-import { SchoolData } from "@/types";
+import { ApiError, type SchoolData } from "@/types";
 
 type SchoolDetailPanelProps = {
   zoneId: string;
@@ -25,8 +25,8 @@ export default async function SchoolDetailPanel({
       `/api/schools/by-catchment/${zoneId}`,
       getToken,
     );
-  } catch (err: any) {
-    if (err?.status === 404) {
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) {
       console.log(`No school found for catchment zone ${zoneId}`);
     } else {
       console.error("Error fetching school data:", err);

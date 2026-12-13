@@ -9,7 +9,7 @@ import {
 } from "@clerk/nextjs";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useApiClient } from "@/lib/api";
 
 type AuthGuardProps = {
@@ -54,19 +54,21 @@ function NavLinks() {
   const api = useApiClient();
   const [credits, setCredits] = useState<number | null>(null);
 
-  const fetchCredits = useCallback(async () => {
-    if (!isSignedIn) return;
-    try {
-      const w = await api.get<WalletSummary>("/api/credits/me");
-      setCredits(w.total_spendable);
-    } catch {
-      // non-fatal — badge just won't show a number
-    }
-  }, [isSignedIn, api]);
-
   useEffect(() => {
-    fetchCredits();
-  }, [fetchCredits]);
+    if (!isSignedIn) return;
+    let cancelled = false;
+    api
+      .get<WalletSummary>("/api/credits/me")
+      .then((w) => {
+        if (!cancelled) setCredits(w.total_spendable);
+      })
+      .catch(() => {
+        // non-fatal — badge just won't show a number
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isSignedIn, api]);
 
   return (
     <div className="flex items-center gap-1">

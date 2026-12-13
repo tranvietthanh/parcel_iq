@@ -4,10 +4,24 @@ import { useCallback, useEffect, useRef } from "react";
 import mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
 import { createMap } from "@/lib/mapbox";
-import type { PropertyPin } from "@/types";
+import type { BBoxSearchResponse, PropertyPin } from "@/types";
+
+/** Array results from text search (suggestions or pins) or a bbox FeatureCollection. */
+type PinItem = {
+  type?: string;
+  id?: string;
+  property_id?: string | null;
+  latitude?: number;
+  longitude?: number;
+  coordinates?: [number, number] | null;
+  estimated_value?: number | null;
+  slug?: string | null;
+  label?: string;
+};
+export type MapPinsInput = PinItem[] | BBoxSearchResponse | null | undefined;
 
 type MapContainerProps = {
-  pins: any; // Accepts PropertyPin[] | SearchResult[] | FeatureCollection
+  pins: MapPinsInput;
   onMapReady: (map: mapboxgl.Map) => void;
   onPinClick: (propertyId: string, slug?: string) => void;
   initialBbox?: [number, number, number, number] | null;
@@ -210,7 +224,7 @@ export default function MapContainer({
   }, []);
 
   /* ── Update GeoJSON data when pins change ────────────── */
-  const updatePins = useCallback((data: PropertyPin[] | any) => {
+  const updatePins = useCallback((data: MapPinsInput) => {
     const map = mapRef.current;
     if (!map) return;
     const source = map.getSource(SOURCE_ID) as mapboxgl.GeoJSONSource | undefined;
@@ -221,28 +235,30 @@ export default function MapContainer({
     if (Array.isArray(data)) {
       // Text search returns SearchResult[] - filter for ADDRESS type only
       pins = data
-        .filter((item) => (item as any).type === "ADDRESS")
+        .filter((item) => item.type === "ADDRESS")
         .map((item) => ({
-          id: (item as any).id || (item as any).property_id,
-          latitude: (item as any).latitude || (item as any).coordinates?.[1],
-          longitude: (item as any).longitude || (item as any).coordinates?.[0],
-          estimated_value: (item as any).estimated_value,
+          id: item.id || item.property_id || "",
+          latitude: item.latitude || item.coordinates?.[1] || 0,
+          longitude: item.longitude || item.coordinates?.[0] || 0,
+          estimated_value: item.estimated_value ?? null,
           report_status: null,
-          slug: (item as any).slug || null,
-          address: (item as any).label || null,
+          slug: item.slug || null,
+          address: item.label || null,
         }));
     } else if (data && typeof data === "object" && "features" in data) {
       // Bbox search returns FeatureCollection
-      const fc = data as any;
-      pins = fc.features.map((feature: any) => ({
-        id: feature.properties?.id,
-        latitude: feature.geometry?.coordinates?.[1],
-        longitude: feature.geometry?.coordinates?.[0],
-        estimated_value: feature.properties?.estimated_value,
-        report_status: feature.properties?.report_status ?? null,
-        slug: feature.properties?.slug ?? null,
-        address: feature.properties?.address ?? null,
-      }));
+      pins = data.features.map((feature) => {
+        const coords = (feature.geometry as { coordinates?: [number, number] })?.coordinates;
+        return {
+          id: feature.properties?.id,
+          latitude: coords?.[1] ?? 0,
+          longitude: coords?.[0] ?? 0,
+          estimated_value: feature.properties?.estimated_value ?? null,
+          report_status: feature.properties?.report_status ?? null,
+          slug: feature.properties?.slug ?? null,
+          address: feature.properties?.address ?? null,
+        };
+      });
     }
 
     source.setData({

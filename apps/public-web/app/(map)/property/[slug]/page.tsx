@@ -53,11 +53,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   let description = `View property details, risks, and insights for ${property.address}.`;
 
   if (hasReport) {
-    const zoning = property.zoning_and_planning as Record<string, any> | null;
-    const riskFactors = property.risk_factors as Record<string, any> | null;
-    const zoningCode = zoning?.zoning_code;
-    const flood = riskFactors?.flood && typeof riskFactors.flood === "object" ? riskFactors.flood : {};
-    const floodRisk = flood.risk || riskFactors?.flood_risk;
+    const zoning = property.zoning_and_planning as Record<string, unknown> | null;
+    const riskFactors = property.risk_factors as Record<string, unknown> | null;
+    const zoningCode = zoning?.zoning_code as string | undefined;
+    const flood = (
+      riskFactors?.flood && typeof riskFactors.flood === "object" ? riskFactors.flood : {}
+    ) as Record<string, unknown>;
+    const floodRisk = (flood.risk || riskFactors?.flood_risk) as string | undefined;
 
     description = zoningCode
       ? `${property.address}. Zoned ${zoningCode}. Flood risk: ${floodRisk ?? "Unknown"}. View full property intelligence report.`

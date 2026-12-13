@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type mapboxgl from "mapbox-gl";
@@ -35,7 +35,7 @@ export default function SharedMapView({
 }: SharedMapViewProps) {
   const router = useRouter();
   const { bbox, setMap } = useMapBounds();
-  const { results, isFetching } = usePropertySearch(bbox, undefined, zoneId ?? undefined);
+  const { results, isFetching } = usePropertySearch(bbox, undefined, zoneId || undefined);
   const [selectedId, setSelectedId] = useState<string | null>(initialPropertyId);
   const [mapInstance, setMapInstance] = useState<mapboxgl.Map | null>(null);
 
@@ -47,11 +47,13 @@ export default function SharedMapView({
     [setMap],
   );
 
-  useEffect(() => {
-    if (initialPropertyId) {
-      setSelectedId(initialPropertyId);
-    }
-  }, [initialPropertyId]);
+  // Follow a new initialPropertyId from the route (adjusting state during
+  // render rather than in an effect avoids an extra render pass).
+  const [prevInitialId, setPrevInitialId] = useState(initialPropertyId);
+  if (initialPropertyId !== prevInitialId) {
+    setPrevInitialId(initialPropertyId);
+    if (initialPropertyId) setSelectedId(initialPropertyId);
+  }
 
   const handlePinClick = useCallback((propertyId: string, slug?: string) => {
     setSelectedId(propertyId);
