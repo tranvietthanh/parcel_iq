@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from decimal import Decimal
+from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
 import pytest
@@ -14,6 +15,26 @@ from app.schemas.user import UserRow
 from tests.conftest import FAKE_USER_ROW, MockConnection
 
 PROP_ID = uuid4()
+
+
+@pytest.fixture(autouse=True)
+def _free_dispatch_lock():
+    """Grant the Redis dispatch lock on every request.
+
+    The tests here share PROP_ID, and a successful request-scrape keeps the
+    property's lock until a worker releases it. Without this, whichever
+    request-scrape test runs second sees a held lock (when Redis is running)
+    and takes the contention path. Lock behaviour itself is covered by
+    tests/unit/test_dispatch_lock.py.
+    """
+    with (
+        patch(
+            "app.routers.properties.acquire_dispatch_lock",
+            new=AsyncMock(return_value=True),
+        ),
+        patch("app.routers.properties.release_dispatch_lock", new=AsyncMock()),
+    ):
+        yield
 
 
 def _make_property_row(report_status="READY", llm_insights=None, raw_scraped=None):

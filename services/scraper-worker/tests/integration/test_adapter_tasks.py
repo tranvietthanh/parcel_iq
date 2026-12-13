@@ -20,10 +20,27 @@ from unittest.mock import ANY, MagicMock, patch
 import pytest
 
 
+@pytest.fixture()
+def no_vic_plan_cache():
+    """Keep VicPlan tests off the shared vic_plan_cache table.
+
+    VicPlanAdapter reads and writes a Postgres cache keyed by lat/lng. Both VIC
+    tests use the same coordinates, so without this the first run caches GRZ1
+    and every later run is a cache hit that skips the mocked HTTP calls.
+    """
+    with (
+        patch("app.adapters.state.vic_plan.get_cached_vic_plan_data", return_value=None),
+        patch("app.adapters.state.vic_plan.store_vic_plan_data"),
+    ):
+        yield
+
+
 class TestAdapterTaskExecution:
     """Test adapter execution through task-like patterns."""
 
-    def test_vic_plan_adapter_execution(self, celery_config, sample_property_job):
+    def test_vic_plan_adapter_execution(
+        self, celery_config, sample_property_job, no_vic_plan_cache
+    ):
         """Test VicPlan adapter executes successfully.
         
         This simulates what happens when a scrape task runs the VicPlan adapter.
@@ -81,40 +98,71 @@ class TestAdapterTaskExecution:
         assert result["requires_planning_permit"] is None
         assert len(result["data_sources"]) == 1
 
-    def test_nbn_adapter_execution_with_suggest_flow(self, celery_config, sample_property_job):
-        """Test NBN Co adapter executes 2-step suggest→details flow."""
+    _NBN_DETAILS = {
+        "addressDetail": {
+            "techType": "FTTP",
+            "serviceType": "Fixed line",
+            "serviceStatus": "available",
+            "techChangeStatus": None,
+            "targetEligibilityQuarter": None,
+            "formattedAddress": "1 Collins Street, Melbourne VIC 3000",
+        }
+    }
+
+    def test_nbn_adapter_execution_with_coords_flow(self, celery_config, sample_property_job):
+        """NBN Co adapter resolves lat/lng via /nearby, then fetches details."""
         from app.adapters.national.nbnco import NbnCoAdapter
 
-        with patch.object(NbnCoAdapter, "fetch_json") as mock_fetch:
-            # Mock suggest response, then details response
+        with (
+            patch.object(NbnCoAdapter, "fetch_json") as mock_fetch,
+            patch("app.adapters.national.nbnco.update_property_nbn_loc_id") as mock_persist,
+        ):
             mock_fetch.side_effect = [
-                # POST /suggest response
-                {"suggestions": [{"id": "LOC000123456789", "formattedAddress": "1 Collins St"}]},
-                # GET /details/{locId} response
-                {
-                    "addressDetail": {
-                        "techType": "FTTP",
-                        "serviceType": "Fixed line",
-                        "serviceStatus": "available",
-                        "techChangeStatus": None,
-                        "targetEligibilityQuarter": None,
-                        "formattedAddress": "1 Collins Street, Melbourne VIC 3000",
-                    }
-                },
+                # GET /v1/nearby response
+                {"locations": [{"id": "LOC000123456789"}]},
+                # GET /v2/details/{locId} response
+                self._NBN_DETAILS,
             ]
 
             adapter = NbnCoAdapter()
             result = adapter.scrape(sample_property_job)
 
-            # Verify results
             assert result["nbn"]["loc_id"] == "LOC000123456789"
             assert result["nbn"]["tech_type"] == "FTTP"
             assert result["nbn"]["service_type"] == "Fixed line"
             assert result["nbn"]["service_status"] == "available"
             assert len(result["data_sources"]) == 1
 
-            # Verify 2 API calls (suggest + details)
+            # nearby + details, and the resolved locId is saved for reuse
             assert mock_fetch.call_count == 2
+            assert "/nearby?" in mock_fetch.call_args_list[0].args[0]
+            mock_persist.assert_called_once_with(
+                ANY, sample_property_job["property_id"], "LOC000123456789"
+            )
+
+    def test_nbn_adapter_falls_back_to_suggest_without_coords(
+        self, celery_config, sample_property_job
+    ):
+        """Without lat/lng the adapter falls back to the address /suggest flow."""
+        from app.adapters.national.nbnco import NbnCoAdapter
+
+        job = {**sample_property_job, "latitude": None, "longitude": None}
+
+        with (
+            patch.object(NbnCoAdapter, "fetch_json") as mock_fetch,
+            patch("app.adapters.national.nbnco.update_property_nbn_loc_id"),
+        ):
+            mock_fetch.side_effect = [
+                # POST /v2/suggest response
+                {"suggestions": [{"id": "LOC000123456789", "formattedAddress": "1 Collins St"}]},
+                self._NBN_DETAILS,
+            ]
+
+            result = NbnCoAdapter().scrape(job)
+
+            assert result["nbn"]["loc_id"] == "LOC000123456789"
+            assert mock_fetch.call_count == 2
+            assert mock_fetch.call_args_list[0].args[0].endswith("/suggest")
 
     def test_abs_census_adapter_with_db_cache_hit(self, celery_config, sample_property_job):
         """Test ABS regional adapter when DB cache hits (fast path)."""
@@ -152,7 +200,7 @@ class TestAdapterTaskExecution:
             # Verify DB was queried (accepts any DB connection object as first arg)
             mock_db_get.assert_called_once_with(ANY, "24600")
 
-    def test_adapter_error_handling(self, celery_config, sample_property_job):
+    def test_adapter_error_handling(self, celery_config, sample_property_job, no_vic_plan_cache):
         """Test that adapter errors are handled gracefully."""
         from app.adapters.state.vic_plan import VicPlanAdapter
 

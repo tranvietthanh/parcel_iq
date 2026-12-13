@@ -102,6 +102,7 @@ class TestMyRequestedHistory:
                 **{
                     "property_id": PROPERTY_ID,
                     "address": "1 Test St, Sydney NSW 2000",
+                    "slug": "1-test-st-sydney-nsw-2000",
                     "state": "NSW",
                     "report_id": REPORT_ID,
                     "report_status": "READY",
@@ -111,6 +112,7 @@ class TestMyRequestedHistory:
                     "__getitem__": lambda s, k: {
                         "property_id": PROPERTY_ID,
                         "address": "1 Test St, Sydney NSW 2000",
+                        "slug": "1-test-st-sydney-nsw-2000",
                         "state": "NSW",
                         "report_id": REPORT_ID,
                         "report_status": "READY",
@@ -148,6 +150,7 @@ class TestMyRequestedHistory:
                 **{
                     "property_id": PROPERTY_ID,
                     "address": "2 Example Ave",
+                    "slug": "2-example-ave",
                     "state": "VIC",
                     "report_id": REPORT_ID,
                     "report_status": "READY",
@@ -157,6 +160,7 @@ class TestMyRequestedHistory:
                     "__getitem__": lambda s, k: {
                         "property_id": PROPERTY_ID,
                         "address": "2 Example Ave",
+                        "slug": "2-example-ave",
                         "state": "VIC",
                         "report_id": REPORT_ID,
                         "report_status": "READY",

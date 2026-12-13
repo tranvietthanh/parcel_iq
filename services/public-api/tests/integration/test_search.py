@@ -56,6 +56,7 @@ async def test_search_bbox(search_client):
             "geometry": {"type": "Point", "coordinates": [144.96, -37.81]},
             "estimated_value": 500000,
             "report_status": "READY",
+            "slug": "1-test-st-vic-3000",
         }
     ]
 
@@ -96,6 +97,8 @@ async def test_search_text(search_client):
             "lng": 144.96,
             "lat": -37.81,
             "bbox": None,
+            "slug": "1-test-st-vic-3000",
+            "zone_state": None,
         },
     ]
 
@@ -122,6 +125,7 @@ async def test_search_zones():
         "name": "Wyndham",
         "state": "VIC",
         "geometry": {"type": "MultiPolygon", "coordinates": [[[[144.5, -37.9]]]]},
+        "bbox": None,
         "metadata": {"population": 300000},
     }
 

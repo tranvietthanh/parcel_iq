@@ -204,11 +204,15 @@ class TestSuccessfulPaymentGrant:
             )
 
         assert resp.status_code == 200
-        execute_calls = [str(c) for c in mock_db.execute.call_args_list]
-        balance_updated = any(
-            "purchased_credits_balance = purchased_credits_balance + " in c for c in execute_calls
-        )
-        assert balance_updated, "purchased_credits_balance must be incremented"
+        # The increment runs through fetchrow (UPDATE ... RETURNING balance_after),
+        # so look for it there rather than among the execute calls.
+        balance_calls = [
+            c
+            for c in mock_db.fetchrow.call_args_list
+            if "purchased_credits_balance = purchased_credits_balance + " in c.args[0]
+        ]
+        assert balance_calls, "purchased_credits_balance must be incremented"
+        assert balance_calls[0].args[2] == 10, "increment must equal the order's credits"
 
 
 # ── Task 5.3: Replay / idempotency ───────────────────────────────────────────
