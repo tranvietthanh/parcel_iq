@@ -292,8 +292,9 @@ describe("PropertyDetail panel", () => {
     expect(screen.queryByText(/N\/A%/)).toBeNull();
     expect(screen.queryByText("Service status")).toBeNull();
     // Missing risk ratings show as Unknown instead of being left out.
-    expect(screen.getByText("Flood").closest("span")).toHaveTextContent("FloodUnknown");
-    expect(screen.getByText("Bushfire").closest("span")).toHaveTextContent("BushfireUnknown");
+    const keyFacts = screen.getByRole("list", { name: "Key facts" });
+    expect(keyFacts).toHaveTextContent("FloodUnknown");
+    expect(keyFacts).toHaveTextContent("BushfireUnknown");
     expect(screen.getByText("12,345")).toBeInTheDocument();
     expect(screen.getByText("+2.3%")).toBeInTheDocument();
     expect(screen.queryByText("Median age")).toBeNull();
