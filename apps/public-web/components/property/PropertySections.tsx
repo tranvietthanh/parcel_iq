@@ -107,11 +107,31 @@ export function InternetSection({ facts, headingLevel }: SectionProps) {
   );
 }
 
+export function hasRisks(facts: PropertyFacts) {
+  return facts.risks.length > 0;
+}
+
 export function RisksSection({ facts, headingLevel }: SectionProps) {
-  if (!hasItems(facts.risks)) return null;
+  if (!hasRisks(facts)) return null;
+  const anyUnknown = facts.risks.some((risk) => !risk.known);
   return (
     <Section title="Risks" headingLevel={headingLevel}>
-      <FieldList items={facts.risks} />
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
+        {facts.risks.map((risk) => (
+          <div key={risk.label}>
+            <dt className="text-xs text-muted">{risk.label}</dt>
+            <dd className="mt-1">
+              <Badge tone={risk.tone}>{risk.value}</Badge>
+            </dd>
+          </div>
+        ))}
+      </dl>
+      {anyUnknown && (
+        <p className="mt-3 text-xs text-muted">
+          We couldn&apos;t find a rating for this address. Check with the local council before
+          relying on it.
+        </p>
+      )}
     </Section>
   );
 }

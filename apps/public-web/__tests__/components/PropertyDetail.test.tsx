@@ -291,8 +291,9 @@ describe("PropertyDetail panel", () => {
     expect(screen.queryByText("N/A")).toBeNull();
     expect(screen.queryByText(/N\/A%/)).toBeNull();
     expect(screen.queryByText("Service status")).toBeNull();
-    // Every risk value is unknown, so the whole section is left out.
-    expect(screen.queryByText("Risks")).toBeNull();
+    // Missing risk ratings show as Unknown instead of being left out.
+    expect(screen.getByText("Flood").closest("span")).toHaveTextContent("FloodUnknown");
+    expect(screen.getByText("Bushfire").closest("span")).toHaveTextContent("BushfireUnknown");
     expect(screen.getByText("12,345")).toBeInTheDocument();
     expect(screen.getByText("+2.3%")).toBeInTheDocument();
     expect(screen.queryByText("Median age")).toBeNull();
@@ -300,5 +301,27 @@ describe("PropertyDetail panel", () => {
 
     fireEvent.keyDown(screen.getByRole("button", { name: "Close panel" }), { key: "Escape" });
     expect(onClose).toHaveBeenCalled();
+  });
+});
+
+describe("PropertyDetail risks", () => {
+  it("shows unknown flood and bushfire ratings with a note to check with the council", async () => {
+    mockPropertyData = {
+      id: "prop-321",
+      address: "9 Sample Lane, Kew VIC 3101",
+      state: "VIC",
+      report_status: "READY",
+      latitude: -37.8,
+      longitude: 145.0,
+      risk_factors: { flood: { risk: null }, bushfire: { risk: "LOW" } },
+    } as unknown as PropertyDetailType;
+    await act(async () => {
+      render(<PropertyDetail propertyId="prop-321" mode="page" />);
+    });
+
+    expect(screen.getByRole("heading", { name: "Risks" })).toBeInTheDocument();
+    expect(screen.getAllByText("Unknown").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("LOW").length).toBeGreaterThan(0);
+    expect(screen.getByText(/check with the local council/i)).toBeInTheDocument();
   });
 });
