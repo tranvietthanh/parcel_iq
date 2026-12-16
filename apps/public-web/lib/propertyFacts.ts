@@ -26,10 +26,13 @@ export type KeyFact = { label: string; value: string; tone: BadgeTone };
 
 export type Overlay = { code: string | null; summary: string };
 
+/** A flood or bushfire rating. `known` is false when the report has no rating. */
+export type RiskFact = { label: string; value: string; tone: BadgeTone; known: boolean };
+
 export type PropertyFacts = {
   schools: { summary: string | null; primary: string[]; secondary: string[] };
   internet: FieldItem[];
-  risks: FieldItem[];
+  risks: RiskFact[];
   zoning: FieldItem[];
   overlays: Overlay[];
   localArea: FieldItem[];
@@ -48,6 +51,16 @@ export function riskTone(value: unknown): BadgeTone {
   if (/(medium|moderate)/.test(text)) return "warning";
   if (/(very low|low|none|minimal|no risk|not)/.test(text)) return "success";
   return "neutral";
+}
+
+/**
+ * A missing rating shows as "Unknown" rather than being left out, so a
+ * property with no flood data never reads as having no flood risk.
+ */
+function riskFact(label: string, value: unknown): RiskFact {
+  return hasValue(value)
+    ? { label, value: String(value), tone: riskTone(value), known: true }
+    : { label, value: "Unknown", tone: "neutral", known: false };
 }
 
 function schoolLine(school: Record<string, unknown>): string {
@@ -87,15 +100,15 @@ export function getPropertyFacts(property: PropertyDetail): PropertyFacts {
       summary: text(overlay.summary) ?? "Overlay applies",
     }));
 
+  // Only once the report has risk data; before that the property has no report at all.
+  const risks = riskFactors ? [riskFact("Flood", flood), riskFact("Bushfire", bushfire)] : [];
+
   const schoolCount = primary.length + secondary.length;
   const keyFacts: KeyFact[] = [];
   if (hasValue(zoning?.zoning_code)) {
     keyFacts.push({ label: "Zoning", value: String(zoning?.zoning_code), tone: "brand" });
   }
-  if (hasValue(flood)) keyFacts.push({ label: "Flood", value: String(flood), tone: riskTone(flood) });
-  if (hasValue(bushfire)) {
-    keyFacts.push({ label: "Bushfire", value: String(bushfire), tone: riskTone(bushfire) });
-  }
+  for (const risk of risks) keyFacts.push({ label: risk.label, value: risk.value, tone: risk.tone });
   if (hasValue(nbn)) keyFacts.push({ label: "NBN", value: String(nbn), tone: "neutral" });
   if (schoolCount > 0) {
     keyFacts.push({
@@ -120,10 +133,7 @@ export function getPropertyFacts(property: PropertyDetail): PropertyFacts {
         value: connectivity?.nbn_service_status ?? connectivity?.nbn_status,
       },
     ],
-    risks: [
-      { label: "Flood", value: flood },
-      { label: "Bushfire", value: bushfire },
-    ],
+    risks,
     zoning: [
       { label: "Zoning code", value: zoning?.zoning_code },
       { label: "Zone", value: zoning?.zoning_label },

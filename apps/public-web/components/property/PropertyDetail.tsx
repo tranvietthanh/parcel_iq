@@ -28,6 +28,7 @@ import {
   SchoolsSection,
   SummaryCard,
   ZoningSection,
+  hasRisks,
   hasSchools,
   hasZoning,
 } from "@/components/property/PropertySections";
@@ -313,7 +314,7 @@ export default function PropertyDetail({
           label: "Planning",
           content: compact([
             hasZoning(facts) && <ZoningSection key="zoning" facts={facts} />,
-            hasItems(facts.risks) && <RisksSection key="risks" facts={facts} />,
+            hasRisks(facts) && <RisksSection key="risks" facts={facts} />,
           ]),
         },
         {

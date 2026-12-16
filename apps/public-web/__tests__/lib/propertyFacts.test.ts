@@ -34,12 +34,13 @@ describe("getPropertyFacts", () => {
     demographic_snapshot: { total_population: "1234", median_age: "N/A" },
   } as unknown as PropertyDetail;
 
-  it("reads values and leaves placeholders out of the key facts", () => {
+  it("reads values and leaves placeholders out of the key facts, except risks", () => {
     const facts = getPropertyFacts(property);
     expect(facts.schools.primary).toEqual(["A Primary · 1.2 km"]);
     expect(facts.schools.secondary).toEqual(["B College"]);
     expect(facts.keyFacts.map((fact) => `${fact.label}: ${fact.value}`)).toEqual([
       "Zoning: NRZ1",
+      "Flood: Unknown",
       "Bushfire: Low",
       "NBN: HFC",
       "Schools: 2 nearby",
@@ -49,5 +50,25 @@ describe("getPropertyFacts", () => {
     expect(facts.localArea[0].value).toBe("1,234");
     expect(facts.summary).toBeNull();
     expect(hasInsights(property)).toBe(false);
+  });
+
+  it("shows a missing flood or bushfire rating as Unknown", () => {
+    const facts = getPropertyFacts(property);
+    expect(facts.risks).toEqual([
+      { label: "Flood", value: "Unknown", tone: "neutral", known: false },
+      { label: "Bushfire", value: "Low", tone: "success", known: true },
+    ]);
+
+    const nullRisks = getPropertyFacts({
+      ...property,
+      risk_factors: { flood: { risk: null }, bushfire: { risk: null } },
+    } as unknown as PropertyDetail);
+    expect(nullRisks.risks.map((risk) => risk.value)).toEqual(["Unknown", "Unknown"]);
+  });
+
+  it("leaves risks out when the report has no risk data yet", () => {
+    const facts = getPropertyFacts({ ...property, risk_factors: null } as unknown as PropertyDetail);
+    expect(facts.risks).toEqual([]);
+    expect(facts.keyFacts.some((fact) => fact.label === "Flood")).toBe(false);
   });
 });
